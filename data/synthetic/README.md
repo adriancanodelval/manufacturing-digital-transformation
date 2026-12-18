@@ -49,7 +49,7 @@ python3 generate.py --out output --seed 42
 - **Descuentos**: los clientes más grandes tienen descuento del 1 al 3 %.
 - **Abonos**: un 1 % de las líneas son abonos con signo negativo.
 - **Energía**: el coste sube en invierno.
-- **Presupuesto**: los ingresos se presupuestan algo por encima de lo real y los costes algo por debajo.
+- **Presupuesto**: los ingresos se presupuestan un 3 % por encima de lo real. Los gastos siguen al presupuesto de ingresos (si se prevé vender más, se prevé gastar más) con un ruido del 3 % por línea. Resultado: el EBITDA real queda entre un 4 % y un 10 % por debajo del presupuestado cada año, con meses mejores y peores.
 
 ## Errores de calidad inyectados
 
