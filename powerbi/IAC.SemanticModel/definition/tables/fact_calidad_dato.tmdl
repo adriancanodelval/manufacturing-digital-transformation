@@ -1,0 +1,67 @@
+table fact_calidad_dato
+	lineageTag: 21a0ecea-1ce9-5781-8f03-9793183c988d
+
+	column lote
+		dataType: string
+		isHidden
+		lineageTag: 78a4352f-c28c-55b6-9435-e5e5ed24afdf
+		summarizeBy: none
+		sourceColumn: lote
+
+	column fecha_lote
+		dataType: string
+		lineageTag: 51a6d6b9-607d-5dc6-8083-ac49358f4b2d
+		summarizeBy: none
+		sourceColumn: fecha_lote
+
+	column tabla
+		dataType: string
+		lineageTag: 0f185463-1ae3-5011-a8f9-76de8bca1773
+		summarizeBy: none
+		sourceColumn: tabla
+
+	column regla
+		dataType: string
+		lineageTag: fed18252-14d3-5bf6-9484-c129fb6569e7
+		summarizeBy: none
+		sourceColumn: regla
+
+	column accion
+		dataType: string
+		lineageTag: d55680a1-9c54-5700-ac5b-4205c075c438
+		summarizeBy: none
+		sourceColumn: accion
+
+	column filas_revisadas
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: f0e64246-b01a-53eb-bb3d-b59a5d5a7e94
+		summarizeBy: none
+		sourceColumn: filas_revisadas
+
+	column filas_afectadas
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 369be903-6611-53d1-b66b-e03c888320c5
+		summarizeBy: none
+		sourceColumn: filas_afectadas
+
+	column pct_afectado
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 1fee4e0d-2da2-547c-bf58-cb48e5950bb9
+		summarizeBy: none
+		sourceColumn: pct_afectado
+
+	partition fact_calidad_dato = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "fact_calidad_dato.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"lote", type text}, {"fecha_lote", type text}, {"tabla", type text}, {"regla", type text}, {"accion", type text}, {"filas_revisadas", Int64.Type}, {"filas_afectadas", Int64.Type}, {"pct_afectado", type number}}, "en-US")
+				in
+				    Tipos

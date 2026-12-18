@@ -1,0 +1,36 @@
+table dim_centro_coste
+	lineageTag: caa22304-a8a6-579e-82e9-a401d4803f74
+
+	column centro_coste_id
+		dataType: string
+		lineageTag: 5dd4b37a-072b-583e-a24e-54865b04f3c6
+		summarizeBy: none
+		sourceColumn: centro_coste_id
+
+	column descripcion
+		dataType: string
+		lineageTag: 5616dc64-6d92-54b6-9dc6-f997e20ca98a
+		summarizeBy: none
+		sourceColumn: descripcion
+
+	column planta_id
+		dataType: string
+		lineageTag: 94698694-78f8-5b8b-a461-6b5b53f5fd00
+		summarizeBy: none
+		sourceColumn: planta_id
+
+	column planta_ciudad
+		dataType: string
+		lineageTag: 5f729c0e-4d8f-57fd-9fbe-0c86710c8874
+		summarizeBy: none
+		sourceColumn: planta_ciudad
+
+	partition dim_centro_coste = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "dim_centro_coste.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"centro_coste_id", type text}, {"descripcion", type text}, {"planta_id", type text}, {"planta_ciudad", type text}}, "en-US")
+				in
+				    Tipos

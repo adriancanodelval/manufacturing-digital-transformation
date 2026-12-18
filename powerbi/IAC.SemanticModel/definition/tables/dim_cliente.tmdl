@@ -1,0 +1,88 @@
+table dim_cliente
+	lineageTag: 34b30d7e-cfa5-51b5-abeb-95ee45c3e955
+
+	column cliente_sk
+		dataType: string
+		isHidden
+		lineageTag: 8205a07c-a48e-5e87-bcb4-66ca696a817e
+		summarizeBy: none
+		sourceColumn: cliente_sk
+
+	column cliente_id
+		dataType: string
+		lineageTag: 341de72c-9fb1-5e17-8eb8-fb6d9ded56f0
+		summarizeBy: none
+		sourceColumn: cliente_id
+
+	column nombre
+		dataType: string
+		lineageTag: 0ead4daf-5fbc-5008-bbcb-48d6e163fc7a
+		summarizeBy: none
+		sourceColumn: nombre
+
+	column pais
+		dataType: string
+		lineageTag: 34b11c21-5b88-5d88-936b-5cdfc4305e2c
+		summarizeBy: none
+		sourceColumn: pais
+
+	column es_exportacion
+		dataType: int64
+		formatString: 0
+		lineageTag: 44b69228-351f-55b0-81c3-0e4972259f3f
+		summarizeBy: none
+		sourceColumn: es_exportacion
+
+	column segmento
+		dataType: string
+		lineageTag: 985e5474-0323-5c77-af0b-7d5b9369ac7b
+		summarizeBy: none
+		sourceColumn: segmento
+
+	column condiciones_pago_dias
+		dataType: int64
+		formatString: 0
+		lineageTag: 1addf5bd-36fe-5a29-a25b-071d83dfa839
+		summarizeBy: none
+		sourceColumn: condiciones_pago_dias
+
+	column descuento_pct
+		dataType: double
+		formatString: #,0.00
+		lineageTag: 2c0fb6e6-927d-58d5-ab6e-c85eac26e935
+		summarizeBy: none
+		sourceColumn: descuento_pct
+
+	column effective_from
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		isHidden
+		lineageTag: cfa236b9-4c93-54fa-9574-647f34db13dd
+		summarizeBy: none
+		sourceColumn: effective_from
+
+	column effective_to
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		isHidden
+		lineageTag: b6a451c6-20e4-5481-b755-f8c672d059fa
+		summarizeBy: none
+		sourceColumn: effective_to
+
+	column is_current
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 2c53823d-d133-5731-ba70-524b75a318a0
+		summarizeBy: none
+		sourceColumn: is_current
+
+	partition dim_cliente = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "dim_cliente.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"cliente_sk", type text}, {"cliente_id", type text}, {"nombre", type text}, {"pais", type text}, {"es_exportacion", Int64.Type}, {"segmento", type text}, {"condiciones_pago_dias", Int64.Type}, {"descuento_pct", type number}, {"effective_from", type date}, {"effective_to", type date}, {"is_current", Int64.Type}}, "en-US")
+				in
+				    Tipos

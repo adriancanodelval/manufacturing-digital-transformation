@@ -1,0 +1,230 @@
+table _Medidas
+	lineageTag: 3d7798b3-407c-5336-a588-1a0b0cb3b76a
+
+	measure 'Ventas netas' =
+			SUM ( fact_ventas[importe_neto] )
+		formatString: #,0
+		displayFolder: Ventas
+		lineageTag: cb4e14ce-6865-50f6-b438-479b986a471e
+
+	measure 'Coste estándar' =
+			SUM ( fact_ventas[coste_estandar] )
+		formatString: #,0
+		displayFolder: Ventas
+		lineageTag: 5ceb5ffa-d64c-585b-ba55-246993976230
+
+	measure 'Margen bruto' =
+			[Ventas netas] - [Coste estándar]
+		formatString: #,0
+		displayFolder: Ventas
+		lineageTag: 3f35353c-6b80-5a47-affe-780b89212438
+
+	measure 'Margen bruto %' =
+			DIVIDE ( [Margen bruto], [Ventas netas] )
+		formatString: 0.0%
+		displayFolder: Ventas
+		lineageTag: 5d5896a9-52ae-5c03-9766-18ff1f9774b2
+
+	measure 'Ventas exportación' =
+			CALCULATE ( [Ventas netas], dim_cliente[es_exportacion] = 1 )
+		formatString: #,0
+		displayFolder: Ventas
+		lineageTag: 2abe2ae7-932f-5d96-819e-c629d90fa3e6
+
+	measure 'Peso exportación' =
+			DIVIDE ( [Ventas exportación], [Ventas netas] )
+		formatString: 0.0%
+		displayFolder: Ventas
+		lineageTag: 84ead011-cc4d-5838-b004-c79f7567b234
+
+	measure 'Ventas top 10 clientes' =
+			SUMX (
+				TOPN ( 10, VALUES ( dim_cliente[cliente_id] ), [Ventas netas] ),
+				[Ventas netas]
+			)
+		formatString: #,0
+		displayFolder: Ventas
+		lineageTag: 58db9f70-ac56-5918-a98d-18987572a3fa
+
+	measure 'Concentración top 10' =
+			DIVIDE ( [Ventas top 10 clientes], [Ventas netas] )
+		formatString: 0.0%
+		displayFolder: Ventas
+		lineageTag: d614c54c-250d-568a-9b65-da9bfbaf8245
+
+	measure 'Ventas netas YTD' =
+			TOTALYTD ( [Ventas netas], dim_fecha[fecha] )
+		formatString: #,0
+		displayFolder: Tiempo
+		lineageTag: 66047a91-e25c-5731-bdb3-15d91aa4ff96
+
+	measure 'Ventas netas año anterior' =
+			CALCULATE ( [Ventas netas], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: #,0
+		displayFolder: Tiempo
+		lineageTag: c675c9f2-c21a-5347-8894-92979f6411ee
+
+	measure 'Variación ventas %' =
+			DIVIDE ( [Ventas netas] - [Ventas netas año anterior], [Ventas netas año anterior] )
+		formatString: 0.0%
+		displayFolder: Tiempo
+		lineageTag: bad1cfc0-f674-59f3-9be2-96cbe5659b10
+
+	measure 'Entrada de pedidos' =
+			SUM ( fact_pedidos[importe_neto_estimado] )
+		formatString: #,0
+		displayFolder: Pedidos
+		lineageTag: d3ad2210-32e1-57a6-8bdc-2a72a8605c6f
+
+	measure 'Book-to-bill' =
+			DIVIDE ( [Entrada de pedidos], [Ventas netas] )
+		formatString: 0.00
+		displayFolder: Pedidos
+		lineageTag: a3ba0efe-f4cc-58d1-ac13-77aca9401231
+
+	measure 'Pedidos por fecha de entrega' =
+			CALCULATE (
+				[Entrada de pedidos],
+				USERELATIONSHIP ( fact_pedidos[fecha_entrega_solicitada], dim_fecha[fecha] )
+			)
+		formatString: #,0
+		displayFolder: Pedidos
+		lineageTag: 459832c2-c355-5778-8db8-c054d636af06
+
+	measure 'Ingresos real' =
+			CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ), dim_cuenta[grupo] = "Ingresos" )
+		formatString: #,0
+		displayFolder: Finanzas
+		lineageTag: 03fbb3b3-f4d3-554b-9ea1-dd7fa02eba5a
+
+	measure 'Gastos operativos real' =
+			-CALCULATE (
+				SUM ( fact_contabilidad[importe_resultado] ),
+				dim_cuenta[grupo] IN { "Aprovisionamientos", "Personal", "Otros gastos" }
+			)
+		formatString: #,0
+		displayFolder: Finanzas
+		lineageTag: 6464c023-1d2c-5ac5-974b-16e0594c5557
+
+	measure 'EBITDA real' =
+			[Ingresos real] - [Gastos operativos real]
+		formatString: #,0
+		displayFolder: Finanzas
+		lineageTag: c9fce733-e4b3-5acb-879d-152cc3f05d97
+
+	measure 'EBITDA % real' =
+			DIVIDE ( [EBITDA real], [Ingresos real] )
+		formatString: 0.0%
+		displayFolder: Finanzas
+		lineageTag: 2841f718-ef64-55a0-9114-328f4d7e3410
+
+	measure 'Ingresos presupuesto' =
+			CALCULATE ( SUM ( fact_presupuesto[importe_presupuesto] ), dim_cuenta[grupo] = "Ingresos" )
+		formatString: #,0
+		displayFolder: Finanzas
+		lineageTag: ada41c4a-71e0-5c7c-91cf-1d4c3860c577
+
+	measure 'Gastos operativos presupuesto' =
+			CALCULATE (
+				SUM ( fact_presupuesto[importe_presupuesto] ),
+				dim_cuenta[grupo] IN { "Aprovisionamientos", "Personal", "Otros gastos" }
+			)
+		formatString: #,0
+		displayFolder: Finanzas
+		lineageTag: 7cb06c8a-0243-565b-9a1e-91863af0fdf5
+
+	measure 'EBITDA presupuesto' =
+			[Ingresos presupuesto] - [Gastos operativos presupuesto]
+		formatString: #,0
+		displayFolder: Finanzas
+		lineageTag: 577106d1-446e-5dec-a6f4-17dea564847e
+
+	measure 'Desviación EBITDA' =
+			[EBITDA real] - [EBITDA presupuesto]
+		formatString: #,0
+		displayFolder: Finanzas
+		lineageTag: 0a482e87-8b0b-5c57-ae53-c72e0718636b
+
+	measure 'Desviación EBITDA %' =
+			DIVIDE ( [Desviación EBITDA], [EBITDA presupuesto] )
+		formatString: 0.0%
+		displayFolder: Finanzas
+		lineageTag: a615ea88-d8e9-51ce-aabd-3fbe75199373
+
+	measure 'Desviación favorable' =
+			SUMX (
+				VALUES ( dim_cuenta[cuenta] ),
+				VAR signo = MAX ( dim_cuenta[signo] )
+				VAR real  = signo * CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) )
+				VAR ppto  = CALCULATE ( SUM ( fact_presupuesto[importe_presupuesto] ) )
+				RETURN signo * ( real - ppto )
+			)
+		formatString: #,0
+		displayFolder: Finanzas
+		lineageTag: 6619d738-19af-5963-9888-851860935671
+
+	measure 'Importe real' =
+			IF (
+				ISINSCOPE ( dim_cuenta[grupo] ),
+				SUMX (
+					VALUES ( dim_cuenta[cuenta] ),
+					MAX ( dim_cuenta[signo] ) * CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) )
+				)
+			)
+		formatString: #,0
+		displayFolder: Finanzas
+		lineageTag: 5e93ffa8-2d84-5765-8a0c-22b82e7e6a03
+
+	measure 'Importe presupuesto' =
+			IF ( ISINSCOPE ( dim_cuenta[grupo] ), SUM ( fact_presupuesto[importe_presupuesto] ) )
+		formatString: #,0
+		displayFolder: Finanzas
+		lineageTag: 349691da-a02e-5a5f-ac64-7d8d4c2eb015
+
+	measure 'Reglas evaluadas' =
+			COUNTROWS ( fact_calidad_dato )
+		formatString: 0
+		displayFolder: Calidad del dato
+		lineageTag: 149135d9-a792-542f-aee2-eae266102ca9
+
+	measure 'Reglas con incidencias' =
+			COUNTROWS ( FILTER ( fact_calidad_dato, fact_calidad_dato[filas_afectadas] > 0 ) )
+		formatString: 0
+		displayFolder: Calidad del dato
+		lineageTag: f4f9bb6d-e141-52ff-a99f-9d2cceb9345d
+
+	measure 'Filas afectadas' =
+			SUM ( fact_calidad_dato[filas_afectadas] )
+		formatString: #,0
+		displayFolder: Calidad del dato
+		lineageTag: dbaea114-62e4-5684-a9c4-70bf592bf878
+
+	measure 'Filas en cuarentena' =
+			CALCULATE (
+				SUM ( fact_calidad_dato[filas_afectadas] ),
+				CONTAINSSTRING ( fact_calidad_dato[accion], "cuarentena" )
+			)
+		formatString: #,0
+		displayFolder: Calidad del dato
+		lineageTag: 8fe0dc3b-034e-550d-8e9f-f630fa7476ff
+
+	measure 'Diferencia contabilidad - ventas' =
+			[Ingresos real] - [Ventas netas]
+		formatString: #,0.00
+		displayFolder: Control
+		lineageTag: 523060a3-d4ca-5d07-8ea2-ae57b1381d94
+
+	column Columna
+		dataType: string
+		isHidden
+		lineageTag: 39c6cd09-b505-596c-a674-9ab16b3d92af
+		summarizeBy: none
+		sourceColumn: Columna
+
+	partition _Medidas = m
+		mode: import
+		source =
+				let
+				    Origen = #table(type table [Columna = text], {})
+				in
+				    Origen

@@ -21,7 +21,8 @@ CARPETA_SQL = Path(__file__).parent / "sql"
 ORDEN = ["dim_planta", "dim_fecha", "dim_cliente", "dim_articulo",
          "dim_cuenta", "dim_centro_coste",
          "fact_ventas", "fact_pedidos", "fact_contabilidad", "fact_presupuesto",
-         "agg_margen_cliente_anio", "agg_real_vs_presupuesto", "agg_pyg_mes"]
+         "agg_margen_cliente_anio", "agg_real_vs_presupuesto", "agg_pyg_mes",
+         "fact_calidad_dato"]
 
 
 def _consulta(nombre: str, cfg: Config) -> str:
