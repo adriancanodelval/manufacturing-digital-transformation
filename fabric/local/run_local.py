@@ -332,6 +332,12 @@ def main() -> int:
               fc.filter("periodo != make_date(anio, mes, 1)").count() == 0
               and fp.filter("periodo != make_date(anio, mes, 1)").count() == 0
               and fc.filter("periodo IS NULL").count() == 0)
+    dq_todo = spark.table(f"{s}.dq_resultados")
+    comprueba("gold · calidad: una fila por lote, tabla y regla",
+              gold2["fact_calidad_dato"] == dq_todo.select("lote", "tabla", "regla").distinct().count()
+              and spark.table(f"{g}.fact_calidad_dato").select("lote", "tabla", "regla").distinct().count()
+              == gold2["fact_calidad_dato"],
+              f"{gold2['fact_calidad_dato']} filas")
     rv = spark.table(f"{g}.agg_real_vs_presupuesto")
     comprueba("gold · real vs presupuesto: una fila por mes, cuenta y centro",
               rv.select("anio", "mes", "cuenta", "centro_coste_id").distinct().count() == rv.count())
