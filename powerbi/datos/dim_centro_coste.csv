@@ -1,0 +1,11 @@
+centro_coste_id,descripcion,planta_id,planta_ciudad
+CC01,Producción Logroño,P01,Logroño
+CC02,Producción Calahorra,P02,Calahorra
+CC03,Mantenimiento,,
+CC04,Calidad,,
+CC05,Logística,,
+CC06,Comercial,,
+CC07,Administración y finanzas,,
+CC08,Recursos humanos,,
+CC09,Sistemas de información,,
+CC10,Compras,,
