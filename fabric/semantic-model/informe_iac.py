@@ -112,24 +112,45 @@ def _texto(nombre, x, y, ancho, alto, texto, tam, negrita, color, contenedor):
         contenedor=contenedor)
 
 
+def _estado(prop: str, valor: dict, estado: str) -> dict:
+    return {"properties": {prop: valor}, "selector": {"id": estado}}
+
+
+def _estilo_menu() -> dict:
+    """Botones del menú lateral: uno debajo de otro, sin relleno y con la página activa resaltada."""
+    fondo = {"default": AZUL_NOCHE, "hover": "#1B4468", "selected": AZUL_IAC}
+    return {
+        "layout": [{"properties": {"orientation": _txt("Vertical"), "verticalAlignment": _txt("Top")}}],
+        "shape": [{"properties": {"tileShape": _txt("rectangle")}, "selector": {"id": "default"}}],
+        "fill": [{"properties": {"show": _lit("true")}},
+                 *[_estado("fillColor", _color(c), e) for e, c in fondo.items()]],
+        "text": [{"properties": {"show": _lit("true")}},
+                 *[_estado("fontColor", _color("#FFFFFF"), e) for e in fondo],
+                 *[_estado("fontSize", _lit("11D"), e) for e in fondo],
+                 *[_estado("horizontalAlignment", _txt("Left"), e) for e in fondo]],
+        "outline": [{"properties": {"show": _lit("false")}}],
+    }
+
+
 def cabecera(titulo: str, subtitulo: str) -> list[dict]:
     """Menú lateral (marca y navegación entre páginas) y título de la página."""
     lateral = {"background": [{"properties": {"show": _lit("true"), "color": _color(AZUL_NOCHE)}}],
                "border": [{"properties": {"show": _lit("false")}}]}
     return [
         _texto("menu_fondo", 0, 0, 200, 720, "IAC", 24, True, "#FFFFFF", lateral),
-        visual("menu_paginas", "pageNavigator", 0, 80, 200, 300, contenedor=_sin_caja()),
-        _texto("cab_titulo", X0, 10, 520, 34, titulo, 18, True, AZUL_NOCHE, _sin_caja()),
-        _texto("cab_sub", X0, 42, 520, 26, subtitulo, 10, False, GRIS_ACERO, _sin_caja()),
+        visual("menu_paginas", "pageNavigator", 0, 80, 200, 260, objetos=_estilo_menu(), contenedor=_sin_caja()),
+        _texto("cab_titulo", X0, 4, 420, 42, titulo, 16, True, AZUL_NOCHE, _sin_caja()),
+        _texto("cab_sub", X0, 44, 420, 28, subtitulo, 9, False, GRIS_ACERO, _sin_caja()),
     ]
 
 
-def tarjeta(nombre, x, y, ancho, medida, alto=78):
+def tarjeta(nombre, x, y, ancho, medida, alto=92):
     return visual(nombre, "card", x, y, ancho, alto, {"Values": {"projections": [med(medida)]}})
 
 
 def segmentador(nombre, x, ancho, entidad, prop, titulo):
-    return visual(nombre, "slicer", x, 8, ancho, 64, {"Values": {"projections": [col(entidad, prop)]}},
+    campo = {**col(entidad, prop), "displayName": titulo}
+    return visual(nombre, "slicer", x, 8, ancho, 64, {"Values": {"projections": [campo]}},
                   objetos={"data": [{"properties": {"mode": _txt("Dropdown")}}]},
                   contenedor={"title": [{"properties": {"show": _lit("true"), "text": _txt(titulo)}}]})
 
@@ -142,9 +163,10 @@ def segmentadores(lista: list[tuple]) -> list[dict]:
 
 
 def grafico(nombre, tipo, x, y, ancho, alto, titulo, categoria, medidas, orden=None):
+    sin_titulo = {"properties": {"showAxisTitle": _lit("false")}}
     return visual(nombre, tipo, x, y, ancho, alto,
                   {"Category": {"projections": [categoria]}, "Y": {"projections": [med(m) for m in medidas]}},
-                  titulo, orden=orden)
+                  titulo, orden=orden, objetos={"categoryAxis": [sin_titulo], "valueAxis": [sin_titulo]})
 
 
 def tabla(nombre, x, y, ancho, alto, titulo, columnas, medidas, orden=None):
@@ -156,7 +178,7 @@ def _orden(medida: str) -> dict:
     return {"field": med(medida)["field"]}
 
 
-def _tarjetas(prefijo: str, medidas: list[str], por_fila: int, y: int = 80, alto: int = 78):
+def _tarjetas(prefijo: str, medidas: list[str], por_fila: int, y: int = 80, alto: int = 92):
     """Rejilla de tarjetas; devuelve (visuales, y donde acaba)."""
     ancho = int((ANCHO_C - 12 * (por_fila - 1)) / por_fila)
     vis = []

@@ -28,7 +28,8 @@
                 }
               },
               "queryRef": "dim_fecha.anio",
-              "nativeQueryRef": "anio"
+              "nativeQueryRef": "anio",
+              "displayName": "Año"
             }
           ]
         }

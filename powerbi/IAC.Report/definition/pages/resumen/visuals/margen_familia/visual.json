@@ -3,9 +3,9 @@
   "name": "margen_familia",
   "position": {
     "x": 1000,
-    "y": 490,
+    "y": 518,
     "z": 0,
-    "height": 218,
+    "height": 190,
     "width": 264,
     "tabOrder": 0
   },
@@ -68,6 +68,34 @@
           }
         ]
       }
+    },
+    "objects": {
+      "categoryAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "valueAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "visualContainerObjects": {
       "title": [

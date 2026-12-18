@@ -3,9 +3,9 @@
   "name": "ebitda_mes",
   "position": {
     "x": 216,
-    "y": 490,
+    "y": 518,
     "z": 0,
-    "height": 218,
+    "height": 190,
     "width": 520,
     "tabOrder": 0
   },
@@ -65,6 +65,34 @@
           ]
         }
       }
+    },
+    "objects": {
+      "categoryAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "valueAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "visualContainerObjects": {
       "title": [
