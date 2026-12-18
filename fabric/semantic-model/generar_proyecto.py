@@ -271,11 +271,17 @@ def main() -> None:
     base = f"{esquema}/report/definition"
     escribe(informe / "definition" / "version.json", json.dumps({
         "$schema": f"{base}/versionMetadata/1.0.0/schema.json", "version": "2.0.0"}, indent=2) + "\n")
+    # Es el report.json que Power BI Desktop dejó tras reparar el primero.
     escribe(informe / "definition" / "report.json", json.dumps({
-        "$schema": f"{base}/report/3.0.0/schema.json",
-        "themeCollection": {"baseTheme": {"name": "CY24SU10", "reportVersionAtImport": "5.59",
-                                          "type": "SharedResources"}},
-        "layoutOptimization": "None"}, indent=2) + "\n")
+        "$schema": f"{base}/report/3.4.0/schema.json",
+        "themeCollection": {"baseTheme": {
+            "name": "CY24SU10",
+            "reportVersionAtImport": {"visual": "1.8.95", "report": "2.0.95", "page": "1.3.95"},
+            "type": "SharedResources"}},
+        "resourcePackages": [{"name": "SharedResources", "type": "SharedResources", "items": [
+            {"name": "CY24SU10", "path": "BaseThemes/CY24SU10.json", "type": "BaseTheme"}]}],
+        "settings": {"useEnhancedTooltips": False},
+        "linguisticSchemaSyncVersion": 2}, indent=2) + "\n")
     escribe(informe / "definition" / "pages" / "pages.json", json.dumps({
         "$schema": f"{base}/pagesMetadata/1.0.0/schema.json",
         "pageOrder": ["pagina1"], "activePageName": "pagina1"}, indent=2) + "\n")
@@ -283,6 +289,29 @@ def main() -> None:
         "$schema": f"{base}/page/2.0.0/schema.json",
         "name": "pagina1", "displayName": "Pagina 1", "displayOption": "FitToPage",
         "height": 720, "width": 1280}, indent=2) + "\n")
+    def campo(tipo_campo: str, entidad: str, prop: str) -> dict:
+        return {"field": {tipo_campo: {"Expression": {"SourceRef": {"Entity": entidad}}, "Property": prop}},
+                "queryRef": f"{entidad}.{prop}", "nativeQueryRef": prop}
+
+    def tabla_visual(nombre: str, x: int, y: int, ancho: int, alto: int, campos: list) -> None:
+        escribe(informe / "definition" / "pages" / "pagina1" / "visuals" / nombre / "visual.json",
+                json.dumps({
+                    "$schema": f"{base}/visualContainer/2.0.0/schema.json",
+                    "name": nombre,
+                    "position": {"x": x, "y": y, "z": 0, "height": alto, "width": ancho, "tabOrder": 0},
+                    "visual": {"visualType": "tableEx",
+                               "query": {"queryState": {"Values": {"projections": campos}}},
+                               "drillFilterOtherVisuals": True}}, indent=2) + "\n")
+
+    kpi = [campo("Column", "dim_fecha", "anio")] + [
+        campo("Measure", "_Medidas", m) for m in
+        ["Ventas netas", "Margen bruto %", "Peso exportación", "Entrada de pedidos",
+         "Book-to-bill", "EBITDA real", "EBITDA % real", "Desviación EBITDA %"]]
+    tabla_visual("kpi_anuales", 20, 20, 1240, 200, kpi)
+    mensual = [campo("Column", "dim_fecha", "anio"), campo("Column", "dim_fecha", "mes")] + [
+        campo("Measure", "_Medidas", m) for m in
+        ["Ventas netas", "Ingresos real", "Diferencia contabilidad - ventas"]]
+    tabla_visual("control_mensual", 20, 240, 1240, 460, mensual)
     print("Proyecto escrito en", raiz)
 
 
