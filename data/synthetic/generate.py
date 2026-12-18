@@ -251,12 +251,19 @@ def build_contabilidad(rng, ventas):
         anio, mes = int(periodo[:4]), int(periodo[5:])
         fecha = pd.Period(periodo).end_time.strftime("%Y-%m-%d")
         # Ingresos: una línea por planta, igual a las ventas netas facturadas.
+        ingreso_mes = ppto_ingreso_mes = 0.0
         for _, r in grupo.iterrows():
             ingreso = round(r.importe_neto, 2)
             mayor.append((fecha, "700", cc_planta[r.planta_id], r.planta_id,
                           0.0, ingreso, "Ventas del mes"))
-            presupuesto.append((anio, mes, "700", cc_planta[r.planta_id],
-                                round(ingreso * (1 + rng.normal(0.03, 0.03)), 2)))
+            ppto_ingreso = round(ingreso * (1 + rng.normal(0.03, 0.03)), 2)
+            presupuesto.append((anio, mes, "700", cc_planta[r.planta_id], ppto_ingreso))
+            ingreso_mes += ingreso
+            ppto_ingreso_mes += ppto_ingreso
+        # El presupuesto de gastos acompaña al de ventas: si se prevé vender un
+        # 3 % más, se prevén más compras y más horas. Así el EBITDA presupuestado
+        # se parece al real y la desviación sale de las diferencias de cada línea.
+        factor_volumen = ppto_ingreso_mes / ingreso_mes
         # Costes: se calculan una vez al mes sobre las ventas totales.
         ventas_mes = grupo.importe_neto.sum()
         for cuenta, (desc, _, pct, reparto) in CUENTAS.items():
@@ -270,7 +277,8 @@ def build_contabilidad(rng, ventas):
                 planta = {"CC01": "P01", "CC02": "P02"}.get(cc)
                 mayor.append((fecha, cuenta, cc, planta, importe, 0.0, desc))
                 presupuesto.append((anio, mes, cuenta, cc,
-                                    round(importe * (1 + rng.normal(-0.02, 0.04)), 2)))
+                                    round(importe * factor_volumen
+                                          * (1 + rng.normal(-0.005, 0.03)), 2)))
 
     mayor = pd.DataFrame(mayor, columns=[
         "fecha", "cuenta", "centro_coste_id", "planta_id",
