@@ -3,9 +3,9 @@
   "name": "ventas_planta",
   "position": {
     "x": 748,
-    "y": 490,
+    "y": 518,
     "z": 0,
-    "height": 218,
+    "height": 190,
     "width": 240,
     "tabOrder": 0
   },
@@ -51,6 +51,34 @@
           ]
         }
       }
+    },
+    "objects": {
+      "categoryAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "valueAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "visualContainerObjects": {
       "title": [

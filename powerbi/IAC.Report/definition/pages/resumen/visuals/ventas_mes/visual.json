@@ -3,7 +3,7 @@
   "name": "ventas_mes",
   "position": {
     "x": 216,
-    "y": 252,
+    "y": 280,
     "z": 0,
     "height": 226,
     "width": 624,
@@ -65,6 +65,34 @@
           ]
         }
       }
+    },
+    "objects": {
+      "categoryAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "valueAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "visualContainerObjects": {
       "title": [
