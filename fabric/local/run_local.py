@@ -32,6 +32,7 @@ from fabric.silver import silver_transform
 
 LOTE1 = "20260101000000"
 LOTE2 = "20260601000000"   # los cambios del lote 2 valen desde el 2026-06-01
+LOTE3 = "20260602000000"   # sin cambios en maestros; filas malas en contabilidad
 CLIENTES_CAMBIADOS = [f"CLI-{n:04d}" for n in range(3, 8)]       # 5 clientes
 ARTICULOS_CAMBIADOS = [f"ART-{n:05d}" for n in range(10, 18)]    # 8 artículos
 
@@ -126,6 +127,13 @@ def main() -> int:
         "articulos": spark.table(f"{cfg_ref.silver}.articulos").count(),
         "ventas": spark.table(f"{cfg_ref.silver}.ventas").count(),
         "importe": total(spark, f"{cfg_ref.silver}.ventas", "importe_neto"),
+        "pedidos": spark.table(f"{cfg_ref.silver}.pedidos").count(),
+        "asientos": spark.table(f"{cfg_ref.silver}.asientos").count(),
+        "presupuesto": spark.table(f"{cfg_ref.silver}.presupuesto").count(),
+        "haber": total(spark, f"{cfg_ref.silver}.asientos", "importe_haber"),
+        "debe": total(spark, f"{cfg_ref.silver}.asientos", "importe_debe"),
+        "importe_presupuesto": total(spark, f"{cfg_ref.silver}.presupuesto",
+                                     "importe_presupuesto"),
     }
     spark.stop()
 
@@ -257,13 +265,122 @@ def main() -> int:
               usadas.filter("versiones = 2").count() == n_cli,
               f"{usadas.filter('versiones = 2').count()} de {n_cli}")
 
+
+    # ------------------------------------------------------------------ #
+    # Fase 2: pedidos, contabilidad y presupuesto (sobre el lote 2 ya cargado)
+    # ------------------------------------------------------------------ #
+    print("\nFASE 2 (pedidos, contabilidad, presupuesto)")
+    print("Filas en silver:", {k: v for k, v in silver2.items()
+                               if k in ("pedidos", "asientos", "presupuesto") or k.startswith("cuarentena")})
+    ped_csv = pd.read_csv(Path(args.data) / "pedidos.csv", dtype=str, keep_default_na=False)
+    inyect = pd.read_csv(Path(args.data) / "errores_inyectados.csv", dtype=str)
+    claves_malas = set(inyect[(inyect.tabla == "pedidos")
+                              & inyect.tipo_error.isin(["cantidad_invalida", "cliente_huerfano"])].clave)
+    dq2 = {(r.tabla, r.regla): r.filas_afectadas
+           for r in spark.table(f"{s}.dq_resultados").filter(f"lote = '{LOTE1}'").collect()}
+
+    comprueba("pedidos · bronze: filas = filas del CSV",
+              spark.table(f"{cfg.bronze}.pedidos").filter(f"_batch_id = '{LOTE1}'").count() == len(ped_csv),
+              str(len(ped_csv)))
+    comprueba("pedidos · calidad: fechas dd/mm/aaaa detectadas",
+              dq2[("pedidos", "formato_fecha")] == ped_csv.fecha_pedido.str.contains("/").sum(),
+              f"{dq2[('pedidos', 'formato_fecha')]} vs {ped_csv.fecha_pedido.str.contains('/').sum()}")
+    comprueba("pedidos · calidad: duplicados detectados",
+              dq2[("pedidos", "fila_duplicada")] == esperado[("pedidos", "fila_duplicada")],
+              f"{dq2[('pedidos', 'fila_duplicada')]} vs {esperado[('pedidos', 'fila_duplicada')]}")
+    cuar_ped = spark.table(f"{s}.cuarentena_pedidos")
+    comprueba("pedidos · cuarentena = cantidades inválidas + clientes huérfanos",
+              cuar_ped.count() == len(claves_malas), f"{cuar_ped.count()} vs {len(claves_malas)}")
+    comprueba("pedidos · silver + cuarentena = referencia sin errores",
+              silver2["pedidos"] + silver2["cuarentena_pedidos"] == ref["pedidos"],
+              f"{silver2['pedidos']} + {silver2['cuarentena_pedidos']} vs {ref['pedidos']}")
+    ped = spark.table(f"{s}.pedidos")
+    comprueba("pedidos · silver: sin cantidades <= 0, sin fechas nulas, sin repetidas",
+              ped.filter("cantidad <= 0 OR fecha_pedido IS NULL").count() == 0
+              and ped.select("pedido_id", "linea").distinct().count() == ped.count())
+    comprueba("pedidos · gold: el join temporal no pierde ni duplica líneas",
+              gold2["fact_pedidos"] == silver2["pedidos"],
+              f"{gold2['fact_pedidos']} vs {silver2['pedidos']}")
+
+    comprueba("contabilidad · silver: mismos asientos y mismo importe que la referencia",
+              silver2["asientos"] == ref["asientos"]
+              and abs(total(spark, f"{s}.asientos", "importe_haber") - ref["haber"]) < 0.01
+              and abs(total(spark, f"{s}.asientos", "importe_debe") - ref["debe"]) < 0.01)
+    comprueba("presupuesto · silver: mismas filas y mismo importe que la referencia",
+              silver2["presupuesto"] == ref["presupuesto"]
+              and abs(total(spark, f"{s}.presupuesto", "importe_presupuesto")
+                      - ref["importe_presupuesto"]) < 0.01)
+    comprueba("contabilidad y presupuesto · cuarentena vacía con estos datos",
+              silver2["cuarentena_asientos"] == 0 and silver2["cuarentena_presupuesto"] == 0)
+
+    # Cuadre entre sistemas: los ingresos contables deben igualar las ventas.
+    cuadre = spark.sql(f"""
+        SELECT COUNT(*) AS meses,
+               SUM(CASE WHEN ABS(c.ing - v.vta) > 0.01 THEN 1 ELSE 0 END) AS descuadres
+        FROM (SELECT date_format(fecha, 'yyyy-MM') AS p, SUM(importe_haber - importe_debe) AS ing
+              FROM {s}.asientos WHERE cuenta = '700' GROUP BY 1) c
+        JOIN (SELECT date_format(fecha_factura, 'yyyy-MM') AS p, SUM(importe_neto) AS vta
+              FROM {s}.ventas GROUP BY 1) v ON v.p = c.p""").first()
+    comprueba("cuadre · ingresos contables = ventas, mes a mes",
+              cuadre.meses == 36 and cuadre.descuadres == 0,
+              f"{cuadre.meses} meses, {cuadre.descuadres} descuadres")
+
+    fc, fp = spark.table(f"{g}.fact_contabilidad"), spark.table(f"{g}.fact_presupuesto")
+    comprueba("gold · fact_contabilidad y fact_presupuesto = silver",
+              fc.count() == silver2["asientos"] and fp.count() == silver2["presupuesto"])
+    rv = spark.table(f"{g}.agg_real_vs_presupuesto")
+    comprueba("gold · real vs presupuesto: una fila por mes, cuenta y centro",
+              rv.select("anio", "mes", "cuenta", "centro_coste_id").distinct().count() == rv.count())
+    comprueba("gold · real vs presupuesto: el presupuesto suma igual que el hecho",
+              abs(rv.agg(F.sum("importe_presupuesto")).first()[0] - ref["importe_presupuesto"]) < 0.01)
+    comprueba("gold · real vs presupuesto: el ingreso real suma lo mismo que las ventas",
+              abs(rv.filter("cuenta = '700'").agg(F.sum("importe_real")).first()[0] - imp) < 0.01)
+    comprueba("gold · real vs presupuesto: desviación = signo × (real − presupuesto)",
+              rv.filter(F.abs(F.col("desviacion_favorable")
+                              - F.col("signo") * (F.col("importe_real") - F.col("importe_presupuesto")))
+                        > 0.01).count() == 0)
+
+    pyg = spark.table(f"{g}.agg_pyg_mes")
+    comprueba("gold · PyG: una fila por mes (36)", pyg.count() == 36, str(pyg.count()))
+    comprueba("gold · PyG: EBITDA = ingresos − aprovisionamientos − personal − otros gastos",
+              pyg.filter(F.abs(F.col("ebitda") - (F.col("ingresos") - F.col("aprovisionamientos")
+                                                  - F.col("personal") - F.col("otros_gastos"))) > 0.01).count() == 0)
+    comprueba("gold · PyG: resultado antes de impuestos = EBITDA − amortización − financieros",
+              pyg.filter(F.abs(F.col("resultado_antes_impuestos")
+                               - (F.col("ebitda") - F.col("amortizacion") - F.col("financieros"))) > 0.01).count() == 0)
+    anual = (pyg.groupBy("anio").agg(F.sum("ebitda").alias("e"), F.sum("ingresos").alias("i"),
+                                     F.sum("ebitda_presupuesto").alias("ep"),
+                                     F.sum("ingresos_presupuesto").alias("ip")).orderBy("anio"))
+    filas_anual = anual.collect()
+    comprueba("gold · PyG: EBITDA anual entre el 8 % y el 12 % de las ventas",
+              all(0.08 <= r.e / r.i <= 0.12 for r in filas_anual),
+              ", ".join(f"{r.anio}: {r.e / r.i:.1%}" for r in filas_anual))
+
+    # Entrada de pedidos frente a ventas (book-to-bill) por año.
+    b2b = spark.sql(f"""
+        SELECT YEAR(p.fecha_pedido) AS anio, SUM(p.importe_neto_estimado) AS pedidos
+        FROM {g}.fact_pedidos p GROUP BY 1 ORDER BY 1""").collect()
+    ventas_anio = {r.anio: r.v for r in
+                   spark.table(f"{g}.agg_margen_cliente_anio").groupBy("anio")
+                   .agg(F.sum("ventas_netas").alias("v")).collect()}
+    ratios = {r.anio: r.pedidos / ventas_anio[r.anio] for r in b2b if r.anio in ventas_anio}
+    comprueba("gold · pedidos: entrada de pedidos entre el 90 % y el 115 % de las ventas",
+              len(ratios) == 3 and all(0.90 <= v <= 1.15 for v in ratios.values()),
+              ", ".join(f"{a}: {v:.2f}" for a, v in sorted(ratios.items())))
+
     # Idempotencia: repetir silver y gold no cambia el resultado.
     antes = (cli.count(), art.count(), {r[0] for r in cli.select("cliente_sk").collect()})
-    silver_transform.ejecutar(spark, cfg2)
-    gold_build.ejecutar(spark, cfg2)
+    filas_antes = {**silver2, **gold2}
+    silver_rep = silver_transform.ejecutar(spark, cfg2)
+    gold_rep = gold_build.ejecutar(spark, cfg2)
     cli_b, art_b = spark.table(f"{g}.dim_cliente"), spark.table(f"{g}.dim_articulo")
     comprueba("SCD2 · repetir la carga da el mismo resultado",
               antes == (cli_b.count(), art_b.count(), {r[0] for r in cli_b.select("cliente_sk").collect()}))
+
+    comprueba("fase 2 · repetir la carga da las mismas filas en todas las tablas",
+              {**silver_rep, **gold_rep} == filas_antes,
+              str({k: (filas_antes[k], v) for k, v in {**silver_rep, **gold_rep}.items()
+                   if filas_antes[k] != v}))
 
     # Tras reconstruir gold hay que releer las tablas.
     cli = spark.table(f"{g}.dim_cliente")
@@ -272,6 +389,57 @@ def main() -> int:
               abs(total(spark, f"{g}.agg_margen_cliente_anio", "ventas_netas") - imp_g) < 0.01)
     comprueba("gold: el agregado no repite cliente y año",
               agg.select("anio", "cliente_id").distinct().count() == agg.count())
+
+
+    # ------------------------------------------------------------------ #
+    # Lote 3: filas malas a propósito en contabilidad y presupuesto
+    # ------------------------------------------------------------------ #
+    dir_lote3 = trabajo / "lote3"
+    shutil.rmtree(dir_lote3, ignore_errors=True)
+    shutil.copytree(dir_lote2, dir_lote3)
+    asi = pd.read_csv(dir_lote3 / "asientos_contables.csv", dtype=str, keep_default_na=False)
+    malas_asi = pd.DataFrame([
+        ["2026-13-45", "700", "CC01", "P01", "0", "100", "fecha mala"],
+        ["2026-03-31", "628", "CC01", "P01", "", "", "importe vacío"],
+        ["2026-03-31", "628", "CC01", "P01", "-50", "0", "importe negativo"],
+        ["2026-03-31", "999", "CC01", "P01", "10", "0", "cuenta que no existe"],
+        ["2026-03-31", "628", "CC99", "P01", "10", "0", "centro que no existe"],
+    ], columns=asi.columns)
+    pd.concat([asi, malas_asi]).to_csv(dir_lote3 / "asientos_contables.csv", index=False)
+    pre = pd.read_csv(dir_lote3 / "presupuesto.csv", dtype=str, keep_default_na=False)
+    malas_pre = pd.DataFrame([
+        ["2026", "13", "700", "CC01", "100"],
+        ["2026", "3", "700", "CC01", ""],
+        ["2026", "3", "999", "CC01", "100"],
+        ["2026", "3", "700", "CC99", "100"],
+    ], columns=pre.columns)
+    dup_pre = pre.iloc[[0]]
+    pd.concat([pre, malas_pre, dup_pre]).to_csv(dir_lote3 / "presupuesto.csv", index=False)
+
+    cfg3 = Config.local(str(dir_lote3), LOTE3)
+    bronze_ingesta.ingestar(spark, cfg3)
+    silver3 = silver_transform.ejecutar(spark, cfg3)
+    print("\nLOTE 3 (filas malas a propósito)")
+    comprueba("lote 3 · contabilidad: 5 filas malas a cuarentena, silver igual que antes",
+              silver3["cuarentena_asientos"] == 5 and silver3["asientos"] == silver2["asientos"],
+              f"{silver3['cuarentena_asientos']} en cuarentena, {silver3['asientos']} en silver")
+    comprueba("lote 3 · presupuesto: 4 filas malas a cuarentena y silver igual que antes",
+              silver3["cuarentena_presupuesto"] == 4 and silver3["presupuesto"] == silver2["presupuesto"],
+              f"{silver3['cuarentena_presupuesto']} en cuarentena, {silver3['presupuesto']} en silver")
+    motivos_asi = {r[0]: r[1] for r in spark.table(f"{s}.cuarentena_asientos")
+                   .groupBy("_motivo").count().collect()}
+    comprueba("lote 3 · contabilidad: cada fila mala cae en su motivo",
+              motivos_asi == {"fecha_invalida": 1, "importe_nulo": 1, "importe_negativo": 1,
+                              "cuenta_huerfana": 1, "centro_coste_huerfano": 1}, str(motivos_asi))
+    motivos_pre = {r[0]: r[1] for r in spark.table(f"{s}.cuarentena_presupuesto")
+                   .groupBy("_motivo").count().collect()}
+    comprueba("lote 3 · presupuesto: cada fila mala cae en su motivo (la nula choca con una buena y no la desplaza)",
+              motivos_pre == {"periodo_invalido": 1, "importe_nulo": 1,
+                              "cuenta_huerfana": 1, "centro_coste_huerfano": 1}, str(motivos_pre))
+    dq3 = {(r.tabla, r.regla): r.filas_afectadas
+           for r in spark.table(f"{s}.dq_resultados").filter(f"lote = '{LOTE3}'").collect()}
+    comprueba("lote 3 · el registro de calidad anota la clave duplicada del presupuesto",
+              dq3.get(("presupuesto", "clave_duplicada")) == 1, str(dq3.get(("presupuesto", "clave_duplicada"))))
 
     # ------------------------------------------------------------------ #
     # Muestra de negocio
