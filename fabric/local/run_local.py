@@ -328,6 +328,10 @@ def main() -> int:
     fc, fp = spark.table(f"{g}.fact_contabilidad"), spark.table(f"{g}.fact_presupuesto")
     comprueba("gold · fact_contabilidad y fact_presupuesto = silver",
               fc.count() == silver2["asientos"] and fp.count() == silver2["presupuesto"])
+    comprueba("gold · periodo = primer día del mes en contabilidad y presupuesto",
+              fc.filter("periodo != make_date(anio, mes, 1)").count() == 0
+              and fp.filter("periodo != make_date(anio, mes, 1)").count() == 0
+              and fc.filter("periodo IS NULL").count() == 0)
     rv = spark.table(f"{g}.agg_real_vs_presupuesto")
     comprueba("gold · real vs presupuesto: una fila por mes, cuenta y centro",
               rv.select("anio", "mes", "cuenta", "centro_coste_id").distinct().count() == rv.count())

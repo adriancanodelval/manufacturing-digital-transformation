@@ -148,9 +148,17 @@ DROP TABLE IF EXISTS wh_gold.dbo.fact_contabilidad;
 CREATE TABLE wh_gold.dbo.fact_contabilidad AS
 -- Hecho contable. Una fila por apunte del mayor.
 -- importe_resultado = haber - debe: positivo en ingresos, negativo en gastos.
+-- periodo = primer día del mes. Sirve para enlazar con dim_fecha en el modelo
+-- semántico, igual que fact_presupuesto, que solo conoce año y mes.
+WITH meses AS (
+    SELECT f.anio, f.mes, MIN(f.fecha) AS periodo
+    FROM wh_gold.dbo.dim_fecha AS f
+    GROUP BY f.anio, f.mes
+)
 SELECT
     YEAR(a.fecha)  AS anio,
     MONTH(a.fecha) AS mes,
+    m.periodo,
     a.fecha,
     a.cuenta,
     a.centro_coste_id,
@@ -158,19 +166,30 @@ SELECT
     a.importe_debe,
     a.importe_haber,
     a.importe_haber - a.importe_debe AS importe_resultado
-FROM lh_silver.dbo.asientos AS a;
+FROM lh_silver.dbo.asientos AS a
+INNER JOIN meses AS m
+        ON m.anio = YEAR(a.fecha) AND m.mes = MONTH(a.fecha);
 
 DROP TABLE IF EXISTS wh_gold.dbo.fact_presupuesto;
 CREATE TABLE wh_gold.dbo.fact_presupuesto AS
 -- Hecho de presupuesto. Una fila por mes, cuenta y centro de coste.
 -- El importe va en positivo, tanto en ingresos como en gastos.
+-- periodo = primer día del mes, para enlazar con dim_fecha.
+WITH meses AS (
+    SELECT f.anio, f.mes, MIN(f.fecha) AS periodo
+    FROM wh_gold.dbo.dim_fecha AS f
+    GROUP BY f.anio, f.mes
+)
 SELECT
     p.anio,
     p.mes,
+    m.periodo,
     p.cuenta,
     p.centro_coste_id,
     p.importe_presupuesto
-FROM lh_silver.dbo.presupuesto AS p;
+FROM lh_silver.dbo.presupuesto AS p
+INNER JOIN meses AS m
+        ON m.anio = p.anio AND m.mes = p.mes;
 
 DROP TABLE IF EXISTS wh_gold.dbo.agg_margen_cliente_anio;
 CREATE TABLE wh_gold.dbo.agg_margen_cliente_anio AS
