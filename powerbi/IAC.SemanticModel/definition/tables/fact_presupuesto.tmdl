@@ -1,0 +1,56 @@
+table fact_presupuesto
+	lineageTag: 87ea81e6-f1cb-5b78-946b-bccbfb206c5c
+
+	column anio
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: ee4cd805-e4b3-5335-90d1-acc68e4f06a1
+		summarizeBy: none
+		sourceColumn: anio
+
+	column mes
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 4234b96b-0799-5a3d-b36d-e6689ee94e43
+		summarizeBy: none
+		sourceColumn: mes
+
+	column periodo
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		isHidden
+		lineageTag: 14a916c3-270e-5cc8-8686-9f8e5ccb2e4f
+		summarizeBy: none
+		sourceColumn: periodo
+
+	column cuenta
+		dataType: string
+		lineageTag: b35cf371-3c9f-5594-a13e-c46e75ee8c9c
+		summarizeBy: none
+		sourceColumn: cuenta
+
+	column centro_coste_id
+		dataType: string
+		lineageTag: 1dcc9d86-176f-5f6f-9f15-9e9843d04269
+		summarizeBy: none
+		sourceColumn: centro_coste_id
+
+	column importe_presupuesto
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: c5973822-8ca4-5edd-b24c-14883926c845
+		summarizeBy: none
+		sourceColumn: importe_presupuesto
+
+	partition fact_presupuesto = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "fact_presupuesto.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"anio", Int64.Type}, {"mes", Int64.Type}, {"periodo", type date}, {"cuenta", type text}, {"centro_coste_id", type text}, {"importe_presupuesto", type number}}, "en-US")
+				in
+				    Tipos

@@ -1,0 +1,37 @@
+table dim_cuenta
+	lineageTag: 4b3b118e-7244-594d-a552-c1e662fc0575
+
+	column cuenta
+		dataType: string
+		lineageTag: cd021cee-448a-5916-b8a6-9d5448d519d8
+		summarizeBy: none
+		sourceColumn: cuenta
+
+	column descripcion
+		dataType: string
+		lineageTag: 763c399b-4d1a-517d-aaa8-e1f5f8e6e5d4
+		summarizeBy: none
+		sourceColumn: descripcion
+
+	column grupo
+		dataType: string
+		lineageTag: 29d8b9ac-cd15-5b5b-b0ce-bd5c2304f5e7
+		summarizeBy: none
+		sourceColumn: grupo
+
+	column signo
+		dataType: int64
+		formatString: 0
+		lineageTag: 88e57bb4-32de-5573-a6b1-6d97c42c08f4
+		summarizeBy: none
+		sourceColumn: signo
+
+	partition dim_cuenta = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "dim_cuenta.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"cuenta", type text}, {"descripcion", type text}, {"grupo", type text}, {"signo", Int64.Type}}, "en-US")
+				in
+				    Tipos

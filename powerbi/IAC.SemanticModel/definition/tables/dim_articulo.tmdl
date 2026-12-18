@@ -1,0 +1,93 @@
+table dim_articulo
+	lineageTag: 0283b5a5-847c-541b-97ab-5b3ad331f547
+
+	column articulo_sk
+		dataType: string
+		isHidden
+		lineageTag: 75b09abb-743f-5467-99bd-006494fd4c7a
+		summarizeBy: none
+		sourceColumn: articulo_sk
+
+	column articulo_id
+		dataType: string
+		lineageTag: e7a6bd3e-6fe9-5aba-b407-c4d0abe24c4e
+		summarizeBy: none
+		sourceColumn: articulo_id
+
+	column descripcion
+		dataType: string
+		lineageTag: 7360d25e-f5cf-57cf-bb24-f740792c4330
+		summarizeBy: none
+		sourceColumn: descripcion
+
+	column familia
+		dataType: string
+		lineageTag: 45e0c319-8c86-5a26-a459-5e39f3ef6b14
+		summarizeBy: none
+		sourceColumn: familia
+
+	column planta_id
+		dataType: string
+		lineageTag: e00a0b6b-3948-52fd-ad95-acb6f6857264
+		summarizeBy: none
+		sourceColumn: planta_id
+
+	column unidad_medida
+		dataType: string
+		lineageTag: fe89f3aa-cce4-5752-bfb7-9710ed22c018
+		summarizeBy: none
+		sourceColumn: unidad_medida
+
+	column precio_lista
+		dataType: double
+		formatString: #,0.00
+		lineageTag: b00a4491-bc0d-59bd-a8b9-84d5a128c2cd
+		summarizeBy: none
+		sourceColumn: precio_lista
+
+	column coste_estandar
+		dataType: string
+		lineageTag: 770ff38f-3e3e-5bfe-9ee4-b2815c588535
+		summarizeBy: none
+		sourceColumn: coste_estandar
+
+	column es_postventa
+		dataType: int64
+		formatString: 0
+		lineageTag: 858f7d9b-b88e-5099-95d2-1a70ba3613fd
+		summarizeBy: none
+		sourceColumn: es_postventa
+
+	column effective_from
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		isHidden
+		lineageTag: e77c31c9-f924-50c1-8a0b-f9d8307a8271
+		summarizeBy: none
+		sourceColumn: effective_from
+
+	column effective_to
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		isHidden
+		lineageTag: 8aac44b8-3ff7-505e-a5bc-8316b0df8584
+		summarizeBy: none
+		sourceColumn: effective_to
+
+	column is_current
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: a5bb731f-2618-5bff-b05a-888b1602260d
+		summarizeBy: none
+		sourceColumn: is_current
+
+	partition dim_articulo = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "dim_articulo.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"articulo_sk", type text}, {"articulo_id", type text}, {"descripcion", type text}, {"familia", type text}, {"planta_id", type text}, {"unidad_medida", type text}, {"precio_lista", type number}, {"coste_estandar", type text}, {"es_postventa", Int64.Type}, {"effective_from", type date}, {"effective_to", type date}, {"is_current", Int64.Type}}, "en-US")
+				in
+				    Tipos

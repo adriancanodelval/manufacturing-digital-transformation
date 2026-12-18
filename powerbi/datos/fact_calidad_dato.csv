@@ -1,0 +1,59 @@
+lote,fecha_lote,tabla,regla,accion,filas_revisadas,filas_afectadas,pct_afectado
+20260101000000,2026-01-01,asientos_contables,centro_coste_huerfano,enviada a cuarentena,1512,0,0E-14
+20260101000000,2026-01-01,asientos_contables,cuenta_huerfana,enviada a cuarentena,1512,0,0E-14
+20260101000000,2026-01-01,asientos_contables,fecha_invalida,enviada a cuarentena,1512,0,0E-14
+20260101000000,2026-01-01,asientos_contables,importe_negativo,enviada a cuarentena,1512,0,0E-14
+20260101000000,2026-01-01,asientos_contables,importe_nulo,enviada a cuarentena,1512,0,0E-14
+20260101000000,2026-01-01,dim_articulo,coste_cero,"coste puesto a nulo: se desconoce, no vale cero",400,4,1.00000000000000
+20260101000000,2026-01-01,dim_articulo,unidad_nula,sustituida por 'UD',400,6,1.50000000000000
+20260101000000,2026-01-01,dim_cliente,duplicado_logico,descartado; sus códigos apuntan al cliente que se conserva,62,2,3.22580645161290
+20260101000000,2026-01-01,dim_cliente,pais_nulo,sustituido por 'Desconocido',62,3,4.83870967741935
+20260101000000,2026-01-01,pedidos,articulo_huerfano,enviada a cuarentena,10596,0,0E-14
+20260101000000,2026-01-01,pedidos,cantidad_invalida,enviada a cuarentena,10596,31,0.29256323140808
+20260101000000,2026-01-01,pedidos,cliente_huerfano,enviada a cuarentena,10596,21,0.19818799546999
+20260101000000,2026-01-01,pedidos,fecha_invalida,enviada a cuarentena,10596,0,0E-14
+20260101000000,2026-01-01,pedidos,fila_duplicada,descartada,10627,31,0.29170979580314
+20260101000000,2026-01-01,pedidos,formato_fecha,convertida a aaaa-mm-dd,10627,52,0.48931965747624
+20260101000000,2026-01-01,pedidos,precio_invalido,enviada a cuarentena,10596,0,0E-14
+20260101000000,2026-01-01,presupuesto,centro_coste_huerfano,enviada a cuarentena,1512,0,0E-14
+20260101000000,2026-01-01,presupuesto,clave_duplicada,descartada,1512,0,0E-14
+20260101000000,2026-01-01,presupuesto,cuenta_huerfana,enviada a cuarentena,1512,0,0E-14
+20260101000000,2026-01-01,presupuesto,importe_nulo,enviada a cuarentena,1512,0,0E-14
+20260101000000,2026-01-01,presupuesto,periodo_invalido,enviada a cuarentena,1512,0,0E-14
+20260101000000,2026-01-01,ventas,articulo_huerfano,enviada a cuarentena,10314,0,0E-14
+20260101000000,2026-01-01,ventas,cliente_huerfano,enviada a cuarentena,10314,0,0E-14
+20260101000000,2026-01-01,ventas,codigo_minusculas,pasado a mayúsculas,10344,51,0.49303944315545
+20260101000000,2026-01-01,ventas,fecha_invalida,enviada a cuarentena,10314,0,0E-14
+20260101000000,2026-01-01,ventas,fila_duplicada,descartada,10344,30,0.29002320185615
+20260101000000,2026-01-01,ventas,importe_o_cantidad_nulo,enviada a cuarentena,10314,0,0E-14
+20260101000000,2026-01-01,ventas,signo_incoherente,enviada a cuarentena,10314,0,0E-14
+20260101000000,2026-01-01,ventas,tipo_doc_desconocido,enviada a cuarentena,10314,0,0E-14
+20260601000000,2026-06-01,asientos_contables,centro_coste_huerfano,enviada a cuarentena,1512,0,0E-14
+20260601000000,2026-06-01,asientos_contables,cuenta_huerfana,enviada a cuarentena,1512,0,0E-14
+20260601000000,2026-06-01,asientos_contables,fecha_invalida,enviada a cuarentena,1512,0,0E-14
+20260601000000,2026-06-01,asientos_contables,importe_negativo,enviada a cuarentena,1512,0,0E-14
+20260601000000,2026-06-01,asientos_contables,importe_nulo,enviada a cuarentena,1512,0,0E-14
+20260601000000,2026-06-01,dim_articulo,coste_cero,"coste puesto a nulo: se desconoce, no vale cero",400,4,1.00000000000000
+20260601000000,2026-06-01,dim_articulo,unidad_nula,sustituida por 'UD',400,6,1.50000000000000
+20260601000000,2026-06-01,dim_cliente,duplicado_logico,descartado; sus códigos apuntan al cliente que se conserva,62,2,3.22580645161290
+20260601000000,2026-06-01,dim_cliente,pais_nulo,sustituido por 'Desconocido',62,3,4.83870967741935
+20260601000000,2026-06-01,pedidos,articulo_huerfano,enviada a cuarentena,10596,0,0E-14
+20260601000000,2026-06-01,pedidos,cantidad_invalida,enviada a cuarentena,10596,31,0.29256323140808
+20260601000000,2026-06-01,pedidos,cliente_huerfano,enviada a cuarentena,10596,21,0.19818799546999
+20260601000000,2026-06-01,pedidos,fecha_invalida,enviada a cuarentena,10596,0,0E-14
+20260601000000,2026-06-01,pedidos,fila_duplicada,descartada,10627,31,0.29170979580314
+20260601000000,2026-06-01,pedidos,formato_fecha,convertida a aaaa-mm-dd,10627,52,0.48931965747624
+20260601000000,2026-06-01,pedidos,precio_invalido,enviada a cuarentena,10596,0,0E-14
+20260601000000,2026-06-01,presupuesto,centro_coste_huerfano,enviada a cuarentena,1512,0,0E-14
+20260601000000,2026-06-01,presupuesto,clave_duplicada,descartada,1512,0,0E-14
+20260601000000,2026-06-01,presupuesto,cuenta_huerfana,enviada a cuarentena,1512,0,0E-14
+20260601000000,2026-06-01,presupuesto,importe_nulo,enviada a cuarentena,1512,0,0E-14
+20260601000000,2026-06-01,presupuesto,periodo_invalido,enviada a cuarentena,1512,0,0E-14
+20260601000000,2026-06-01,ventas,articulo_huerfano,enviada a cuarentena,10314,0,0E-14
+20260601000000,2026-06-01,ventas,cliente_huerfano,enviada a cuarentena,10314,0,0E-14
+20260601000000,2026-06-01,ventas,codigo_minusculas,pasado a mayúsculas,10344,51,0.49303944315545
+20260601000000,2026-06-01,ventas,fecha_invalida,enviada a cuarentena,10314,0,0E-14
+20260601000000,2026-06-01,ventas,fila_duplicada,descartada,10344,30,0.29002320185615
+20260601000000,2026-06-01,ventas,importe_o_cantidad_nulo,enviada a cuarentena,10314,0,0E-14
+20260601000000,2026-06-01,ventas,signo_incoherente,enviada a cuarentena,10314,0,0E-14
+20260601000000,2026-06-01,ventas,tipo_doc_desconocido,enviada a cuarentena,10314,0,0E-14

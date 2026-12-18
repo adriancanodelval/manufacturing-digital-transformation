@@ -1,0 +1,489 @@
+"""Capa silver: datos limpios, tipados y con claves comunes.
+
+Qué hace con cada tabla:
+- dim_cliente: normaliza nombres, rellena país nulo y quita duplicados lógicos.
+- dim_articulo: normaliza códigos, pone unidad por defecto y marca costes a cero.
+- ventas: tipa, normaliza códigos, quita duplicados y aparta a cuarentena las
+  filas que no se pueden usar (con su motivo).
+- pedidos: igual que ventas, y además acepta fechas en dd/mm/aaaa.
+- asientos contables y presupuesto: comprueban fechas, importes y que la cuenta
+  y el centro de coste existan. Lo que falla va a su cuarentena.
+- Cada regla deja un registro en la tabla dq_resultados.
+
+Clientes y artículos son dimensiones SCD tipo 2: cada cambio de un atributo
+crea una versión nueva con effective_from, effective_to e is_current. La clave
+sustituta (cliente_sk, articulo_sk) es "código_effective_from", única por
+versión y estable entre cargas.
+
+Las dimensiones leen TODOS los lotes de bronze para reconstruir la historia.
+Los hechos (ventas) se reconstruyen desde el último lote.
+"""
+from __future__ import annotations
+
+from pyspark.sql import DataFrame, SparkSession, Window
+from pyspark.sql import functions as F
+from pyspark.sql.types import LongType, StringType, StructField, StructType, TimestampType
+
+from fabric.common.config import Config
+
+TIPOS_DOC = ["FACTURA", "ABONO"]
+PAIS_DESCONOCIDO = "Desconocido"
+UNIDAD_POR_DEFECTO = "UD"
+
+# SCD2: la primera versión de cada código vale desde esta fecha, y la versión
+# vigente hasta la fecha final. Así cualquier fecha de hecho encuentra versión.
+FECHA_INICIO = "1900-01-01"
+FECHA_FIN = "9999-12-31"
+
+# Atributos cuyo cambio crea una versión nueva.
+ATRIBUTOS_CLIENTE = ["nombre", "pais", "segmento", "condiciones_pago_dias", "descuento_pct"]
+ATRIBUTOS_ARTICULO = ["descripcion", "familia", "planta_id", "unidad_medida",
+                      "precio_lista", "coste_estandar", "es_postventa"]
+
+ESQUEMA_DQ = StructType([
+    StructField("tabla", StringType()),
+    StructField("regla", StringType()),
+    StructField("filas_revisadas", LongType()),
+    StructField("filas_afectadas", LongType()),
+    StructField("accion", StringType()),
+    StructField("lote", StringType()),
+])
+
+
+def ultimo_lote(spark: SparkSession, cfg: Config, tabla: str) -> DataFrame:
+    """Lee de bronze solo el lote más reciente de la tabla."""
+    df = spark.table(f"{cfg.bronze}.{tabla}")
+    ultimo = df.agg(F.max("_batch_id")).first()[0]
+    return df.filter(F.col("_batch_id") == ultimo)
+
+
+def aplicar_scd2(df: DataFrame, clave: str, atributos: list[str], nombre_sk: str) -> DataFrame:
+    """Convierte las fotos de varios lotes en un historial de versiones.
+
+    `df` trae una fila por código y lote, con la columna `_batch_id`.
+    Devuelve una fila por versión, con effective_from, effective_to,
+    is_current y la clave sustituta `nombre_sk`.
+
+    Reglas:
+    - Solo se crea versión nueva si cambia algún atributo.
+    - La primera versión vale desde FECHA_INICIO. Las siguientes, desde el día
+      del lote que trajo el cambio.
+    - Si un código cambia varias veces el mismo día, vale el último lote del día.
+    - effective_to es el día anterior al inicio de la versión siguiente.
+    """
+    dia = F.substring("_batch_id", 1, 8)
+
+    # 1. Un solo estado por código y día: el del último lote de ese día.
+    ult_dia = Window.partitionBy(clave, dia).orderBy(F.desc("_batch_id"))
+    df = (df.withColumn("_rn_dia", F.row_number().over(ult_dia))
+            .filter(F.col("_rn_dia") == 1).drop("_rn_dia"))
+
+    # 2. Se queda solo con los lotes donde cambia algún atributo.
+    huella = F.sha2(F.concat_ws("||", *[
+        F.coalesce(F.col(c).cast("string"), F.lit("<NULL>")) for c in atributos]), 256)
+    orden = Window.partitionBy(clave).orderBy("_batch_id")
+    df = (df.withColumn("_h", huella)
+            .withColumn("_h_ant", F.lag("_h").over(orden))
+            .filter(F.col("_h_ant").isNull() | (F.col("_h") != F.col("_h_ant")))
+            .drop("_h", "_h_ant"))
+
+    # 3. Fechas de vigencia.
+    desde = F.when(F.row_number().over(orden) == 1, F.to_date(F.lit(FECHA_INICIO))) \
+             .otherwise(F.to_date(dia, "yyyyMMdd"))
+    df = df.withColumn("effective_from", desde)
+    hasta = F.coalesce(F.date_sub(F.lead("effective_from").over(orden), 1),
+                       F.to_date(F.lit(FECHA_FIN)))
+    df = df.withColumn("effective_to", hasta)
+    df = df.withColumn("is_current",
+                       (F.col("effective_to") == F.to_date(F.lit(FECHA_FIN))).cast("int"))
+
+    # 4. Clave sustituta estable: código + inicio de vigencia.
+    df = df.withColumn(nombre_sk, F.concat_ws(
+        "_", F.col(clave), F.date_format("effective_from", "yyyy-MM-dd")))
+    return df.select(nombre_sk, clave, *atributos, "effective_from", "effective_to", "is_current")
+
+
+def _vacio_a_nulo(columna: str) -> F.Column:
+    limpio = F.trim(F.col(columna))
+    return F.when(limpio == "", None).otherwise(limpio)
+
+
+class RegistroCalidad:
+    """Acumula el resultado de cada regla de calidad."""
+
+    def __init__(self, lote: str):
+        self.lote = lote
+        self.filas: list[tuple] = []
+
+    def anota(self, tabla: str, regla: str, revisadas: int, afectadas: int, accion: str):
+        self.filas.append((tabla, regla, int(revisadas), int(afectadas), accion, self.lote))
+
+    def a_dataframe(self, spark: SparkSession) -> DataFrame:
+        return spark.createDataFrame(self.filas, ESQUEMA_DQ).withColumn(
+            "_ts", F.current_timestamp())
+
+
+def _guardar(df: DataFrame, cfg: Config, nombre: str, modo: str = "overwrite") -> None:
+    df.write.format(cfg.formato).mode(modo).saveAsTable(f"{cfg.silver}.{nombre}")
+
+
+# --------------------------------------------------------------------------- #
+# Clientes
+# --------------------------------------------------------------------------- #
+def transformar_clientes(spark, cfg: Config, dq: RegistroCalidad):
+    """Devuelve (historial de clientes SCD2, correspondencia código→cliente)."""
+    todos = spark.table(f"{cfg.bronze}.dim_cliente")
+    ultimo = todos.agg(F.max("_batch_id")).first()[0]
+
+    df = todos.select(
+        "_batch_id",
+        F.upper(F.trim("cliente_id")).alias("cliente_id_origen"),
+        F.initcap(F.lower(F.trim("nombre"))).alias("nombre"),
+        _vacio_a_nulo("pais").alias("pais"),
+        F.trim("segmento").alias("segmento"),
+        F.col("condiciones_pago_dias").cast("int").alias("condiciones_pago_dias"),
+        F.col("descuento_pct").cast("double").alias("descuento_pct"),
+    )
+
+    # Las reglas se miden sobre el lote nuevo; el historial usa todos los lotes.
+    actual = df.filter(F.col("_batch_id") == ultimo)
+    n = actual.count()
+    nulos = actual.filter(F.col("pais").isNull()).count()
+    dq.anota("dim_cliente", "pais_nulo", n, nulos, f"sustituido por '{PAIS_DESCONOCIDO}'")
+    df = df.withColumn("pais", F.coalesce("pais", F.lit(PAIS_DESCONOCIDO)))
+
+    # Duplicado lógico: mismo nombre normalizado con distinto código, dentro de
+    # cada lote. Se queda el código más bajo y se guarda la correspondencia.
+    clave = Window.partitionBy("_batch_id", F.lower("nombre")).orderBy("cliente_id_origen")
+    df = (df.withColumn("cliente_id", F.first("cliente_id_origen").over(clave))
+            .withColumn("_rn", F.row_number().over(clave)))
+    actual = df.filter(F.col("_batch_id") == ultimo)
+    mapa = actual.select("cliente_id_origen", "cliente_id")
+    duplicados = actual.filter(F.col("_rn") > 1).count()
+    dq.anota("dim_cliente", "duplicado_logico", n, duplicados,
+             "descartado; sus códigos apuntan al cliente que se conserva")
+
+    fotos = df.filter(F.col("_rn") == 1).select("_batch_id", "cliente_id", *ATRIBUTOS_CLIENTE)
+    return aplicar_scd2(fotos, "cliente_id", ATRIBUTOS_CLIENTE, "cliente_sk"), mapa
+
+
+# --------------------------------------------------------------------------- #
+# Artículos
+# --------------------------------------------------------------------------- #
+def transformar_articulos(spark, cfg: Config, dq: RegistroCalidad) -> DataFrame:
+    """Devuelve el historial de artículos SCD2."""
+    todos = spark.table(f"{cfg.bronze}.dim_articulo")
+    ultimo = todos.agg(F.max("_batch_id")).first()[0]
+
+    df = todos.select(
+        "_batch_id",
+        F.upper(F.trim("articulo_id")).alias("articulo_id"),
+        F.trim("descripcion").alias("descripcion"),
+        F.trim("familia").alias("familia"),
+        F.trim("planta_id").alias("planta_id"),
+        _vacio_a_nulo("unidad_medida").alias("unidad_medida"),
+        F.col("precio_lista").cast("double").alias("precio_lista"),
+        F.col("coste_estandar").cast("double").alias("coste_estandar"),
+        F.col("es_postventa").cast("int").alias("es_postventa"),
+    )
+
+    actual = df.filter(F.col("_batch_id") == ultimo)
+    n = actual.count()
+    sin_unidad = actual.filter(F.col("unidad_medida").isNull()).count()
+    dq.anota("dim_articulo", "unidad_nula", n, sin_unidad,
+             f"sustituida por '{UNIDAD_POR_DEFECTO}'")
+    df = df.withColumn("unidad_medida",
+                       F.coalesce("unidad_medida", F.lit(UNIDAD_POR_DEFECTO)))
+
+    coste_cero = actual.filter(F.col("coste_estandar") == 0).count()
+    dq.anota("dim_articulo", "coste_cero", n, coste_cero,
+             "coste puesto a nulo: se desconoce, no vale cero")
+    df = df.withColumn(
+        "coste_estandar",
+        F.when(F.col("coste_estandar") == 0, None).otherwise(F.col("coste_estandar")))
+
+    return aplicar_scd2(df, "articulo_id", ATRIBUTOS_ARTICULO, "articulo_sk")
+
+
+# --------------------------------------------------------------------------- #
+# Ventas
+# --------------------------------------------------------------------------- #
+def transformar_ventas(spark, cfg: Config, dq: RegistroCalidad,
+                       mapa_clientes: DataFrame, articulos: DataFrame):
+    b = ultimo_lote(spark, cfg, "ventas")
+    n = b.count()
+
+    df = b.select(
+        F.trim("factura_id").alias("factura_id"),
+        F.col("linea").cast("int").alias("linea"),
+        F.to_date("fecha_factura", "yyyy-MM-dd").alias("fecha_factura"),
+        F.trim("pedido_id").alias("pedido_id"),
+        F.upper(F.trim("cliente_id")).alias("cliente_id_origen"),
+        F.upper(F.trim("articulo_id")).alias("articulo_id"),
+        F.trim("planta_id").alias("planta_id"),
+        F.col("cantidad").cast("int").alias("cantidad"),
+        F.col("precio_unitario").cast("double").alias("precio_unitario"),
+        F.col("descuento_pct").cast("double").alias("descuento_pct"),
+        F.col("importe_neto").cast("double").alias("importe_neto"),
+        F.col("coste_estandar").cast("double").alias("coste_estandar"),
+        F.upper(F.trim("tipo_doc")).alias("tipo_doc"),
+    )
+
+    # Códigos de artículo que llegaban en minúsculas (solo para el registro).
+    minusc = b.filter(F.col("articulo_id") != F.upper(F.col("articulo_id"))).count()
+    dq.anota("ventas", "codigo_minusculas", n, minusc, "pasado a mayúsculas")
+
+    # Duplicados: misma factura y línea.
+    clave = Window.partitionBy("factura_id", "linea").orderBy("fecha_factura")
+    df = df.withColumn("_rn", F.row_number().over(clave))
+    dup = df.filter(F.col("_rn") > 1).count()
+    dq.anota("ventas", "fila_duplicada", n, dup, "descartada")
+    df = df.filter(F.col("_rn") == 1).drop("_rn")
+
+    # Cliente definitivo y comprobación de claves.
+    df = (df.join(mapa_clientes, "cliente_id_origen", "left")
+            .join(articulos.select("articulo_id").distinct().withColumn("_art_ok", F.lit(1)),
+                  "articulo_id", "left"))
+
+    signo_ok = (
+        ((F.col("tipo_doc") == "FACTURA") & (F.col("importe_neto") >= 0) & (F.col("cantidad") > 0))
+        | ((F.col("tipo_doc") == "ABONO") & (F.col("importe_neto") <= 0) & (F.col("cantidad") < 0)))
+    motivo = (F.when(F.col("fecha_factura").isNull(), "fecha_invalida")
+               .when(F.col("importe_neto").isNull() | F.col("cantidad").isNull(), "importe_o_cantidad_nulo")
+               .when(~F.col("tipo_doc").isin(TIPOS_DOC), "tipo_doc_desconocido")
+               .when(F.col("cliente_id").isNull(), "cliente_huerfano")
+               .when(F.col("_art_ok").isNull(), "articulo_huerfano")
+               .when(~signo_ok, "signo_incoherente"))
+    df = df.withColumn("_motivo", motivo)
+
+    revisadas = df.count()
+    for regla in ["fecha_invalida", "importe_o_cantidad_nulo", "tipo_doc_desconocido",
+                  "cliente_huerfano", "articulo_huerfano", "signo_incoherente"]:
+        dq.anota("ventas", regla, revisadas, df.filter(F.col("_motivo") == regla).count(),
+                 "enviada a cuarentena")
+
+    cuarentena = (df.filter(F.col("_motivo").isNotNull())
+                    .withColumn("lote", F.lit(cfg.lote)))
+    ventas = (df.filter(F.col("_motivo").isNull())
+                .select("factura_id", "linea", "fecha_factura", "pedido_id",
+                        "cliente_id", "articulo_id", "planta_id", "cantidad",
+                        "precio_unitario", "descuento_pct", "importe_neto",
+                        "coste_estandar", "tipo_doc"))
+    return ventas, cuarentena
+
+
+# --------------------------------------------------------------------------- #
+# Pedidos
+# --------------------------------------------------------------------------- #
+def _fecha_multiformato(columna: str) -> F.Column:
+    """Acepta aaaa-mm-dd y dd/mm/aaaa. Si no encaja en ninguno, devuelve nulo."""
+    return F.coalesce(F.to_date(F.trim(columna), "yyyy-MM-dd"),
+                      F.to_date(F.trim(columna), "dd/MM/yyyy"))
+
+
+def transformar_pedidos(spark, cfg: Config, dq: RegistroCalidad,
+                        mapa_clientes: DataFrame, articulos: DataFrame):
+    b = ultimo_lote(spark, cfg, "pedidos")
+    n = b.count()
+
+    df = b.select(
+        F.trim("pedido_id").alias("pedido_id"),
+        F.col("linea").cast("int").alias("linea"),
+        _fecha_multiformato("fecha_pedido").alias("fecha_pedido"),
+        F.upper(F.trim("cliente_id")).alias("cliente_id_origen"),
+        F.upper(F.trim("articulo_id")).alias("articulo_id"),
+        F.col("cantidad").cast("int").alias("cantidad"),
+        F.col("precio_unitario").cast("double").alias("precio_unitario"),
+        _fecha_multiformato("fecha_entrega_solicitada").alias("fecha_entrega_solicitada"),
+        # Solo para el registro de calidad: la fecha venía en formato español.
+        F.when(F.trim("fecha_pedido").contains("/"), 1).otherwise(0).alias("_fecha_es"),
+    )
+    dq.anota("pedidos", "formato_fecha", n, df.filter("_fecha_es = 1").count(),
+             "convertida a aaaa-mm-dd")
+    df = df.drop("_fecha_es")
+
+    clave = Window.partitionBy("pedido_id", "linea").orderBy("fecha_pedido")
+    df = df.withColumn("_rn", F.row_number().over(clave))
+    dq.anota("pedidos", "fila_duplicada", n, df.filter(F.col("_rn") > 1).count(), "descartada")
+    df = df.filter(F.col("_rn") == 1).drop("_rn")
+
+    df = (df.join(mapa_clientes, "cliente_id_origen", "left")
+            .join(articulos.select("articulo_id").distinct().withColumn("_art_ok", F.lit(1)),
+                  "articulo_id", "left"))
+    motivo = (F.when(F.col("fecha_pedido").isNull(), "fecha_invalida")
+               .when(F.col("cantidad").isNull() | (F.col("cantidad") <= 0), "cantidad_invalida")
+               .when(F.col("precio_unitario").isNull() | (F.col("precio_unitario") <= 0),
+                     "precio_invalido")
+               .when(F.col("cliente_id").isNull(), "cliente_huerfano")
+               .when(F.col("_art_ok").isNull(), "articulo_huerfano"))
+    df = df.withColumn("_motivo", motivo)
+    revisadas = df.count()
+    for regla in ["fecha_invalida", "cantidad_invalida", "precio_invalido",
+                  "cliente_huerfano", "articulo_huerfano"]:
+        dq.anota("pedidos", regla, revisadas, df.filter(F.col("_motivo") == regla).count(),
+                 "enviada a cuarentena")
+
+    cuarentena = df.filter(F.col("_motivo").isNotNull()).withColumn("lote", F.lit(cfg.lote))
+    pedidos = (df.filter(F.col("_motivo").isNull())
+                 .select("pedido_id", "linea", "fecha_pedido", "cliente_id", "articulo_id",
+                         "cantidad", "precio_unitario", "fecha_entrega_solicitada"))
+    return pedidos, cuarentena
+
+
+# --------------------------------------------------------------------------- #
+# Contabilidad y presupuesto
+# --------------------------------------------------------------------------- #
+def transformar_cuentas(spark, cfg: Config) -> DataFrame:
+    b = ultimo_lote(spark, cfg, "dim_cuenta")
+    return b.select(*[F.trim(c).alias(c) for c in ["cuenta", "descripcion", "grupo"]])
+
+
+def transformar_centros(spark, cfg: Config) -> DataFrame:
+    b = ultimo_lote(spark, cfg, "dim_centro_coste")
+    return b.select(*[F.trim(c).alias(c) for c in
+                      ["centro_coste_id", "descripcion", "planta_id"]])
+
+
+def _claves_validas(df: DataFrame, cuentas: DataFrame, centros: DataFrame) -> DataFrame:
+    """Marca con 1 las filas cuya cuenta y centro de coste existen en el maestro."""
+    return (df.join(cuentas.select("cuenta").withColumn("_cta_ok", F.lit(1)), "cuenta", "left")
+              .join(centros.select("centro_coste_id").withColumn("_cc_ok", F.lit(1)),
+                    "centro_coste_id", "left"))
+
+
+def _anota_motivos(dq: RegistroCalidad, tabla: str, df: DataFrame, reglas: list[str]) -> None:
+    revisadas = df.count()
+    for regla in reglas:
+        dq.anota(tabla, regla, revisadas, df.filter(F.col("_motivo") == regla).count(),
+                 "enviada a cuarentena")
+
+
+def transformar_asientos(spark, cfg: Config, dq: RegistroCalidad,
+                         cuentas: DataFrame, centros: DataFrame):
+    b = ultimo_lote(spark, cfg, "asientos_contables")
+    df = b.select(
+        F.to_date(F.trim("fecha"), "yyyy-MM-dd").alias("fecha"),
+        F.trim("cuenta").alias("cuenta"),
+        F.trim("centro_coste_id").alias("centro_coste_id"),
+        _vacio_a_nulo("planta_id").alias("planta_id"),
+        F.col("importe_debe").cast("double").alias("importe_debe"),
+        F.col("importe_haber").cast("double").alias("importe_haber"),
+        F.trim("descripcion").alias("descripcion"),
+    )
+    df = _claves_validas(df, cuentas, centros)
+    motivo = (F.when(F.col("fecha").isNull(), "fecha_invalida")
+               .when(F.col("importe_debe").isNull() | F.col("importe_haber").isNull(),
+                     "importe_nulo")
+               .when((F.col("importe_debe") < 0) | (F.col("importe_haber") < 0),
+                     "importe_negativo")
+               .when(F.col("_cta_ok").isNull(), "cuenta_huerfana")
+               .when(F.col("_cc_ok").isNull(), "centro_coste_huerfano"))
+    df = df.withColumn("_motivo", motivo)
+    _anota_motivos(dq, "asientos_contables", df,
+                   ["fecha_invalida", "importe_nulo", "importe_negativo",
+                    "cuenta_huerfana", "centro_coste_huerfano"])
+    cuarentena = df.filter(F.col("_motivo").isNotNull()).withColumn("lote", F.lit(cfg.lote))
+    asientos = df.filter(F.col("_motivo").isNull()).select(
+        "fecha", "cuenta", "centro_coste_id", "planta_id",
+        "importe_debe", "importe_haber", "descripcion")
+    return asientos, cuarentena
+
+
+def transformar_presupuesto(spark, cfg: Config, dq: RegistroCalidad,
+                            cuentas: DataFrame, centros: DataFrame):
+    b = ultimo_lote(spark, cfg, "presupuesto")
+    n = b.count()
+    df = b.select(
+        F.col("anio").cast("int").alias("anio"),
+        F.col("mes").cast("int").alias("mes"),
+        F.trim("cuenta").alias("cuenta"),
+        F.trim("centro_coste_id").alias("centro_coste_id"),
+        F.col("importe_presupuesto").cast("double").alias("importe_presupuesto"),
+    )
+    df = _claves_validas(df, cuentas, centros)
+    motivo = (F.when(F.col("anio").isNull() | F.col("mes").isNull()
+                     | ~F.col("mes").between(1, 12), "periodo_invalido")
+               .when(F.col("importe_presupuesto").isNull(), "importe_nulo")
+               .when(F.col("_cta_ok").isNull(), "cuenta_huerfana")
+               .when(F.col("_cc_ok").isNull(), "centro_coste_huerfano"))
+    df = df.withColumn("_motivo", motivo)
+    _anota_motivos(dq, "presupuesto", df,
+                   ["periodo_invalido", "importe_nulo", "cuenta_huerfana",
+                    "centro_coste_huerfano"])
+    cuarentena = df.filter(F.col("_motivo").isNotNull()).withColumn("lote", F.lit(cfg.lote))
+
+    # Duplicados de clave: se miran solo entre filas válidas, para que una fila
+    # mala nunca desplace a la buena. Si dos filas válidas chocan, se conserva
+    # la de menor importe (criterio fijo, para que el resultado se repita).
+    validas = df.filter(F.col("_motivo").isNull())
+    clave = Window.partitionBy("anio", "mes", "cuenta", "centro_coste_id").orderBy(
+        "importe_presupuesto")
+    validas = validas.withColumn("_rn", F.row_number().over(clave))
+    dq.anota("presupuesto", "clave_duplicada", n, validas.filter(F.col("_rn") > 1).count(),
+             "descartada")
+    presupuesto = validas.filter(F.col("_rn") == 1).select(
+        "anio", "mes", "cuenta", "centro_coste_id", "importe_presupuesto")
+    return presupuesto, cuarentena
+
+
+# --------------------------------------------------------------------------- #
+# Dimensiones sin transformación relevante
+# --------------------------------------------------------------------------- #
+def transformar_fecha(spark, cfg: Config) -> DataFrame:
+    b = ultimo_lote(spark, cfg, "dim_fecha")
+    return b.select(
+        F.to_date("fecha", "yyyy-MM-dd").alias("fecha"),
+        F.col("anio").cast("int").alias("anio"),
+        F.col("trimestre").cast("int").alias("trimestre"),
+        F.col("mes").cast("int").alias("mes"),
+        F.trim("nombre_mes").alias("nombre_mes"),
+        F.col("semana_iso").cast("int").alias("semana_iso"),
+        F.col("dia_semana").cast("int").alias("dia_semana"),
+        F.col("es_laborable").cast("int").alias("es_laborable"),
+    )
+
+
+def transformar_planta(spark, cfg: Config) -> DataFrame:
+    b = ultimo_lote(spark, cfg, "dim_planta")
+    return b.select(*[F.trim(c).alias(c) for c in
+                      ["planta_id", "ciudad", "proceso", "region"]])
+
+
+# --------------------------------------------------------------------------- #
+def ejecutar(spark: SparkSession, cfg: Config) -> dict[str, int]:
+    spark.sql(f"CREATE DATABASE IF NOT EXISTS {cfg.silver}")
+    dq = RegistroCalidad(cfg.lote)
+
+    clientes, mapa = transformar_clientes(spark, cfg, dq)
+    articulos = transformar_articulos(spark, cfg, dq)
+    ventas, cuarentena = transformar_ventas(spark, cfg, dq, mapa, articulos)
+    pedidos, cuarentena_ped = transformar_pedidos(spark, cfg, dq, mapa, articulos)
+    cuentas = transformar_cuentas(spark, cfg)
+    centros = transformar_centros(spark, cfg)
+    asientos, cuarentena_asi = transformar_asientos(spark, cfg, dq, cuentas, centros)
+    presupuesto, cuarentena_pre = transformar_presupuesto(spark, cfg, dq, cuentas, centros)
+
+    tablas = {
+        "clientes": clientes,
+        "articulos": articulos,
+        "ventas": ventas,
+        "pedidos": pedidos,
+        "cuentas": cuentas,
+        "centros_coste": centros,
+        "asientos": asientos,
+        "presupuesto": presupuesto,
+        "fecha": transformar_fecha(spark, cfg),
+        "plantas": transformar_planta(spark, cfg),
+    }
+    for nombre, df in tablas.items():
+        _guardar(df, cfg, nombre)
+    cuarentenas = {"cuarentena_ventas": cuarentena, "cuarentena_pedidos": cuarentena_ped,
+                   "cuarentena_asientos": cuarentena_asi,
+                   "cuarentena_presupuesto": cuarentena_pre}
+    for nombre, df in cuarentenas.items():
+        _guardar(df, cfg, nombre)
+    # El registro de calidad conserva el histórico de todos los lotes.
+    _guardar(dq.a_dataframe(spark), cfg, "dq_resultados", modo="append")
+
+    return {n: spark.table(f"{cfg.silver}.{n}").count()
+            for n in [*tablas, *cuarentenas]}
