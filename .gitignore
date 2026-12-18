@@ -7,3 +7,6 @@ __pycache__/
 *.tmp
 data/synthetic/output/
 .claude/settings.local.json
+spark-warehouse/
+metastore_db/
+derby.log
