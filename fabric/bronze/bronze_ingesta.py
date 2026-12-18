@@ -10,7 +10,7 @@ from __future__ import annotations
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from fabric.common.config import TABLAS_FASE1, Config
+from fabric.common.config import TABLAS_BRONZE, Config
 
 
 def leer_origen(spark: SparkSession, cfg: Config, tabla: str) -> DataFrame:
@@ -28,7 +28,7 @@ def ingestar(spark: SparkSession, cfg: Config, tablas: list[str] | None = None) 
     """Carga cada tabla en bronze y devuelve las filas cargadas."""
     spark.sql(f"CREATE DATABASE IF NOT EXISTS {cfg.bronze}")
     cargadas = {}
-    for tabla in tablas or TABLAS_FASE1:
+    for tabla in tablas or TABLAS_BRONZE:
         df = leer_origen(spark, cfg, tabla)
         (df.write.format(cfg.formato).mode("append")
            .saveAsTable(f"{cfg.bronze}.{tabla}"))

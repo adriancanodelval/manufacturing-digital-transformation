@@ -1,6 +1,6 @@
-# Capas de datos en Fabric: ventas y clientes
+# Capas de datos en Fabric: ventas, pedidos y finanzas
 
-Primera entrega de código de la fase 1. Lleva las ventas y los clientes de IAC de punta a punta: desde el CSV de origen hasta un modelo en estrella listo para Power BI.
+Código de las fases 1 y 2. Lleva ventas, clientes, pedidos, contabilidad y presupuesto de IAC de punta a punta: desde el CSV de origen hasta un modelo en estrella listo para Power BI.
 
 Diseño general en [arquitectura-fabric](../docs/02-arquitectura/arquitectura-fabric.md).
 
@@ -15,7 +15,7 @@ CSV de origen → bronze → silver → gold
 |---|---|---|---|
 | Bronze | Lakehouse `lh_bronze` | Copia fiel del origen, todo como texto, con lote y fecha de carga. Solo añade filas. | `bronze/bronze_ingesta.py` |
 | Silver | Lakehouse `lh_silver` | Tipa, normaliza, quita duplicados, aparta filas malas a cuarentena, registra cada regla y construye el historial (SCD2) de clientes y artículos. | `silver/silver_transform.py` |
-| Gold | Warehouse `wh_gold` | Dimensiones, hechos y un agregado de margen por cliente. | `gold/sql/*.sql` |
+| Gold | Warehouse `wh_gold` | Dimensiones, hechos y agregados de margen, real contra presupuesto y cuenta de resultados. | `gold/sql/*.sql` |
 
 ## Tablas de gold
 
@@ -26,7 +26,14 @@ CSV de origen → bronze → silver → gold
 | `dim_planta` | Logroño y Calahorra |
 | `dim_fecha` | Un día por fila |
 | `fact_ventas` | Una línea de factura o abono, con importe, coste y margen bruto |
+| `fact_pedidos` | Una línea de pedido. Importe bruto y neto estimado con el descuento del cliente en esa fecha |
+| `dim_cuenta` | Plan de cuentas, con `signo` (+1 ingresos, −1 gastos) |
+| `dim_centro_coste` | Centros de coste y su planta |
+| `fact_contabilidad` | Un apunte del mayor, con `importe_resultado` = haber − debe |
+| `fact_presupuesto` | Presupuesto por mes, cuenta y centro de coste |
 | `agg_margen_cliente_anio` | Ventas, coste y margen por cliente y año |
+| `agg_real_vs_presupuesto` | Real, presupuesto y desviación favorable por mes, cuenta y centro |
+| `agg_pyg_mes` | Cuenta de resultados mensual: ingresos, gastos, EBITDA y resultado antes de impuestos, con presupuesto |
 
 ## Historial de cambios (SCD tipo 2)
 
@@ -77,6 +84,12 @@ Así, una venta de mayo de 2026 sigue mostrando al cliente como OEM, aunque hoy 
 | Ventas | Código de artículo en minúsculas | Se pasa a mayúsculas |
 | Ventas | Línea de factura repetida | Se descarta la copia |
 | Ventas | Cliente o artículo inexistente, fecha inválida, importe nulo, signo incoherente | A cuarentena con su motivo |
+| Pedidos | Fecha en dd/mm/aaaa | Se convierte a aaaa-mm-dd |
+| Pedidos | Línea repetida | Se descarta la copia |
+| Pedidos | Cantidad o precio no positivos, fecha inválida, cliente o artículo inexistente | A cuarentena con su motivo |
+| Asientos | Fecha inválida, importe nulo o negativo, cuenta o centro de coste inexistente | A cuarentena con su motivo |
+| Presupuesto | Periodo inválido, importe nulo, cuenta o centro inexistente | A cuarentena con su motivo |
+| Presupuesto | Misma clave repetida | Se conserva una. Se mira solo entre filas válidas, para que una fila mala no desplace a la buena |
 
 Cada ejecución guarda en `silver.dq_resultados` cuántas filas revisó y cuántas afectó cada regla.
 
@@ -91,12 +104,15 @@ python3 data/synthetic/generate.py --out /tmp/iac_clean --seed 42 --sin-errores
 python3 -m fabric.local.run_local --data /tmp/iac_err --limpio /tmp/iac_clean
 ```
 
-La prueba hace dos cargas:
+La prueba hace tres cargas:
 
 1. **Lote 1**: datos **con errores**, comparados con los mismos datos **sin errores**. Si silver funciona, el resultado es idéntico. También comprueba que cada error registrado por el generador lo detecta su regla, y que gold cuadra con silver.
 2. **Lote 2**: cambia 5 clientes y 8 artículos y vuelve a cargar. Comprueba el historial: versiones nuevas, fechas sin huecos ni solapes, una sola versión vigente, claves únicas y estables, y que cada venta cae dentro de la vigencia de la versión que enlaza.
 
-Resultado esperado: 38 de 38 comprobaciones correctas.
+3. **Fase 2** (sobre el lote 2): comprueba pedidos (fechas, duplicados, cuarentena), que silver de contabilidad y presupuesto igualan a la referencia, que los **ingresos contables cuadran con las ventas mes a mes**, que real y presupuesto no pierden ni duplican filas, que el EBITDA y el resultado salen de las cuentas y que la entrada de pedidos es razonable frente a las ventas. También que repetir la carga da las mismas filas en todas las tablas.
+4. **Lote 3**: añade a propósito filas malas en asientos y presupuesto (fecha rota, importe vacío o negativo, cuenta y centro que no existen, mes 13, clave repetida) y comprueba que cada una cae en su motivo de cuarentena y no contamina silver. Los datos sintéticos no traen estos errores, por eso se inyectan aquí.
+
+Resultado esperado: 65 de 65 comprobaciones correctas.
 
 ## Llevarlo a Fabric
 
@@ -126,4 +142,6 @@ El script `gold/warehouse_gold.sql` se regenera con `python3 -m fabric.gold.gold
 - Si un código cambia varias veces el mismo día, solo se conserva el último estado del día.
 - Si un código desaparece del origen, su última versión sigue como vigente. Falta tratar los borrados.
 - Silver se reconstruye entero desde el último lote. No hay carga incremental todavía.
-- No hay pedidos, contabilidad ni presupuesto en silver. Se añaden en la fase siguiente.
+- El pedido no trae descuento. La entrada de pedidos lo estima con el descuento pactado del cliente en la fecha del pedido, así que es una estimación del neto.
+- El modelo contable es simple: no hay balance, ni amortización calculada, ni cierre por periodos. Los gastos están repartidos por centro de coste con porcentajes fijos del generador.
+- Si dos filas válidas del presupuesto chocan en la clave con importes distintos, se conserva la de menor importe. Falta decidir con finanzas cómo tratar ese conflicto.

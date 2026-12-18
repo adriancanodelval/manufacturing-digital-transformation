@@ -35,6 +35,8 @@ Empresa: Industrial Automotive Components, S.A. (IAC). Es el producto principal 
 | Peso de exportación | Parte de las ventas netas a clientes fuera de España | Ventas netas con `es_exportacion = 1` ÷ ventas netas | `fact_ventas`, `dim_cliente` | Dirección comercial | Implementado |
 | Concentración de clientes | Parte de las ventas netas de los diez mayores clientes | Ventas netas de los 10 mayores ÷ ventas netas | `agg_margen_cliente_anio` | Dirección comercial | Implementado |
 | Ventas por cliente | Ventas netas agrupadas por cliente y año | Suma de `importe_neto` por cliente y año | `agg_margen_cliente_anio` | Dirección comercial | Implementado |
+| Entrada de pedidos | Importe de los pedidos recibidos en el año, con el descuento pactado | Suma de `importe_neto_estimado` por fecha de pedido | `fact_pedidos` | Dirección comercial | Implementado |
+| Book-to-bill | Pedidos recibidos entre ventas facturadas. Más de 1 indica cartera creciente | Entrada de pedidos ÷ ventas netas, mismo año | `fact_pedidos`, `fact_ventas` | Dirección comercial | Implementado |
 
 ### Finanzas y control de gestión
 
@@ -42,8 +44,8 @@ Empresa: Industrial Automotive Components, S.A. (IAC). Es el producto principal 
 |---|---|---|---|---|---|
 | Margen de contribución | Ventas netas menos costes variables | Ventas netas − costes variables | Contabilidad y escandallos | Dirección financiera | Pendiente (fase 2) |
 | Coste por pieza | Coste total de producir una unidad | Materia prima + mano de obra + energía + amortización, entre unidades | Contabilidad y producción | Dirección financiera | Pendiente (fase 2) |
-| Desviación de presupuesto | Diferencia entre lo real y lo presupuestado | Real − presupuesto, y su % sobre presupuesto | Contabilidad y presupuesto | Dirección financiera | Pendiente (fase 2) |
-| EBITDA % | Resultado antes de intereses, impuestos y amortización sobre ventas | (Ventas − aprovisionamientos − personal − otros gastos) ÷ ventas | Contabilidad | Dirección financiera | Pendiente (fase 2) |
+| Desviación de presupuesto | Diferencia entre lo real y lo presupuestado. Positiva = mejor de lo previsto (más ingreso o menos gasto) | `signo` × (real − presupuesto), y su % sobre presupuesto | `agg_real_vs_presupuesto` | Dirección financiera | Implementado |
+| EBITDA % | Resultado antes de intereses, impuestos y amortización sobre ventas | (Ventas − aprovisionamientos − personal − otros gastos) ÷ ventas | `agg_pyg_mes` | Dirección financiera | Implementado |
 | Días de cierre | Días laborables entre fin de mes y cierre contable | Fecha de cierre − último día del mes | Calendario de cierre | Dirección financiera | Pendiente (fase 1) |
 
 ### Calidad y operaciones
@@ -58,11 +60,13 @@ Empresa: Industrial Automotive Components, S.A. (IAC). Es el producto principal 
 
 Resultado del cálculo de los KPIs implementados sobre los datos generados:
 
-| Año | Ventas netas | Margen bruto % |
-|---|---|---|
-| 2024 | 53,6 M€ | 26,1 % |
-| 2025 | 58,2 M€ | 26,2 % |
-| 2026 | 61,0 M€ | 26,3 % |
+| Año | Ventas netas | Margen bruto % | EBITDA % | Book-to-bill |
+|---|---|---|---|---|
+| 2024 | 53,6 M€ | 26,1 % | 9,6 % | 1,04 |
+| 2025 | 58,2 M€ | 26,2 % | 9,8 % | 1,02 |
+| 2026 | 61,0 M€ | 26,3 % | 9,6 % | 1,02 |
+
+El EBITDA no incluye amortización ni gastos financieros, que se muestran aparte en `agg_pyg_mes`.
 
 ## 5. Casos que causan discrepancias
 
@@ -70,6 +74,7 @@ Resultado del cálculo de los KPIs implementados sobre los datos generados:
 |---|---|
 | Una factura de diciembre se emite en enero | Cuenta en el año de la fecha de factura |
 | Un abono corrige una venta de otro año | Resta en el año del abono |
+| Un abono corrige un pedido ya facturado | La entrada de pedidos no se toca: solo mide pedidos recibidos |
 | Un cliente cambia de segmento | Las ventas anteriores conservan el segmento antiguo en el detalle. En el agregado por cliente se muestran los datos vigentes |
 
 ## 6. Control de versiones
