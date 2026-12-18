@@ -1,0 +1,12 @@
+cuenta,descripcion,grupo,signo
+700,Ventas de productos,Ingresos,1
+600,Compras de materias primas,Aprovisionamientos,-1
+640,Sueldos y salarios,Personal,-1
+642,Seguridad social a cargo de la empresa,Personal,-1
+628,Suministros (energía),Otros gastos,-1
+621,Arrendamientos,Otros gastos,-1
+622,Reparaciones y mantenimiento,Otros gastos,-1
+623,Servicios de profesionales,Otros gastos,-1
+631,Tributos,Otros gastos,-1
+681,Amortización del inmovilizado,Amortización,-1
+662,Gastos financieros,Financieros,-1

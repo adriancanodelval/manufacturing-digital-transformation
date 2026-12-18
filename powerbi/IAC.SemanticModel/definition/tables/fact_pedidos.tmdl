@@ -1,0 +1,99 @@
+table fact_pedidos
+	lineageTag: ad0c3e74-054b-5f71-af00-3086be8ca10c
+
+	column pedido_id
+		dataType: string
+		lineageTag: f537e5d1-cea1-5593-8ca4-0c5938cb6ab7
+		summarizeBy: none
+		sourceColumn: pedido_id
+
+	column linea
+		dataType: int64
+		formatString: 0
+		lineageTag: 8221fb5d-8f1c-5b53-9967-512ce44a0707
+		summarizeBy: none
+		sourceColumn: linea
+
+	column fecha_pedido
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: e01fe718-55df-5137-a0b8-50eef8d437c3
+		summarizeBy: none
+		sourceColumn: fecha_pedido
+
+	column fecha_entrega_solicitada
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: 027f3c35-75a7-5fe8-a1da-d9a06e1c0a18
+		summarizeBy: none
+		sourceColumn: fecha_entrega_solicitada
+
+	column cliente_sk
+		dataType: string
+		isHidden
+		lineageTag: c6871853-e130-5664-b205-0dca43078a7e
+		summarizeBy: none
+		sourceColumn: cliente_sk
+
+	column articulo_sk
+		dataType: string
+		isHidden
+		lineageTag: 34a84341-5c05-5b68-a126-cc15ea591109
+		summarizeBy: none
+		sourceColumn: articulo_sk
+
+	column planta_id
+		dataType: string
+		lineageTag: 7c7a977d-ff51-5b52-ac5c-d8cc2a7fbc39
+		summarizeBy: none
+		sourceColumn: planta_id
+
+	column cantidad
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 80fe5782-0450-5934-9ef0-1311dcff2555
+		summarizeBy: none
+		sourceColumn: cantidad
+
+	column precio_unitario
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: fbe8e9f6-7a43-5883-bb48-4d21e962c861
+		summarizeBy: none
+		sourceColumn: precio_unitario
+
+	column descuento_pct
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 5f8bf58f-148f-5c7b-8b84-0ca3f12ec387
+		summarizeBy: none
+		sourceColumn: descuento_pct
+
+	column importe_bruto
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 54dd1b38-4099-5441-b132-73fdae2c9d20
+		summarizeBy: none
+		sourceColumn: importe_bruto
+
+	column importe_neto_estimado
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 5a0053ea-ca2f-5a96-9594-86c7b9407060
+		summarizeBy: none
+		sourceColumn: importe_neto_estimado
+
+	partition fact_pedidos = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "fact_pedidos.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"pedido_id", type text}, {"linea", Int64.Type}, {"fecha_pedido", type date}, {"fecha_entrega_solicitada", type date}, {"cliente_sk", type text}, {"articulo_sk", type text}, {"planta_id", type text}, {"cantidad", Int64.Type}, {"precio_unitario", type number}, {"descuento_pct", type number}, {"importe_bruto", type number}, {"importe_neto_estimado", type number}}, "en-US")
+				in
+				    Tipos

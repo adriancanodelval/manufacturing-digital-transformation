@@ -1,0 +1,70 @@
+table dim_fecha
+	dataCategory: Time
+	lineageTag: 41d2aadb-fc2a-5ad2-8c8f-d8dedbc1e4bb
+
+	column fecha
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		isKey
+		lineageTag: 4f45e0e6-1a5e-5402-acf2-2dc5b265cae5
+		summarizeBy: none
+		sourceColumn: fecha
+
+	column anio
+		dataType: int64
+		formatString: 0
+		lineageTag: adb7b3ee-803d-5430-a8e4-cbc1cbe2fcc4
+		summarizeBy: none
+		sourceColumn: anio
+
+	column trimestre
+		dataType: int64
+		formatString: 0
+		lineageTag: 82cad5d5-a0b4-58b7-823e-3d28c04d4c47
+		summarizeBy: none
+		sourceColumn: trimestre
+
+	column mes
+		dataType: int64
+		formatString: 0
+		lineageTag: 6360b179-37fc-50f9-b734-0d5da3e47a0e
+		summarizeBy: none
+		sourceColumn: mes
+
+	column nombre_mes
+		dataType: string
+		sortByColumn: mes
+		lineageTag: 5f743767-e4b2-56dd-94b4-37fba89b2adc
+		summarizeBy: none
+		sourceColumn: nombre_mes
+
+	column semana_iso
+		dataType: int64
+		formatString: 0
+		lineageTag: 150e313e-400f-5668-b852-03a22d2eba7f
+		summarizeBy: none
+		sourceColumn: semana_iso
+
+	column dia_semana
+		dataType: int64
+		formatString: 0
+		lineageTag: 7f03f1a5-b7d1-5748-a7a0-f61f4f276132
+		summarizeBy: none
+		sourceColumn: dia_semana
+
+	column es_laborable
+		dataType: int64
+		formatString: 0
+		lineageTag: 331ab67d-6ff2-593a-882b-507d7dff42a8
+		summarizeBy: none
+		sourceColumn: es_laborable
+
+	partition dim_fecha = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "dim_fecha.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"fecha", type date}, {"anio", Int64.Type}, {"trimestre", Int64.Type}, {"mes", Int64.Type}, {"nombre_mes", type text}, {"semana_iso", Int64.Type}, {"dia_semana", Int64.Type}, {"es_laborable", Int64.Type}}, "en-US")
+				in
+				    Tipos

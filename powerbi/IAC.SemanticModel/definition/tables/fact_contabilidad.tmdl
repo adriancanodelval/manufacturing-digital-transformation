@@ -1,0 +1,86 @@
+table fact_contabilidad
+	lineageTag: 804934c9-98b1-59d3-83db-6a66d2e1db12
+
+	column anio
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 70a6c147-2575-549f-8a70-b61e5ddb6c4e
+		summarizeBy: none
+		sourceColumn: anio
+
+	column mes
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: ab2a6ad7-bd91-5418-b3d9-558d3b5925d6
+		summarizeBy: none
+		sourceColumn: mes
+
+	column periodo
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		isHidden
+		lineageTag: c13bd651-5505-588e-852a-6cd4165e8879
+		summarizeBy: none
+		sourceColumn: periodo
+
+	column fecha
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		isHidden
+		lineageTag: fd371fbd-2960-5ece-a38d-a20e8d4bcf26
+		summarizeBy: none
+		sourceColumn: fecha
+
+	column cuenta
+		dataType: string
+		lineageTag: 21dcc094-316e-5e4a-b41e-ab79171c1858
+		summarizeBy: none
+		sourceColumn: cuenta
+
+	column centro_coste_id
+		dataType: string
+		lineageTag: a17bac03-5586-5cb7-9052-7a65bba3f06e
+		summarizeBy: none
+		sourceColumn: centro_coste_id
+
+	column planta_id
+		dataType: string
+		lineageTag: 735e9632-c42c-56ba-a510-bd9cdfe8d44a
+		summarizeBy: none
+		sourceColumn: planta_id
+
+	column importe_debe
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 7c6fd400-2689-5f53-9299-c6c4f55b8d3d
+		summarizeBy: none
+		sourceColumn: importe_debe
+
+	column importe_haber
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 913bdbbc-366a-57e2-9f9b-f6a45ce24964
+		summarizeBy: none
+		sourceColumn: importe_haber
+
+	column importe_resultado
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 84c4785a-715d-5a7d-93ec-fcd7bf080da3
+		summarizeBy: none
+		sourceColumn: importe_resultado
+
+	partition fact_contabilidad = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "fact_contabilidad.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"anio", Int64.Type}, {"mes", Int64.Type}, {"periodo", type date}, {"fecha", type date}, {"cuenta", type text}, {"centro_coste_id", type text}, {"planta_id", type text}, {"importe_debe", type number}, {"importe_haber", type number}, {"importe_resultado", type number}}, "en-US")
+				in
+				    Tipos
