@@ -20,13 +20,15 @@ from pathlib import Path
 
 import pandas as pd
 
+from informe_iac import escribe_informe
+
 TABLAS = ["dim_fecha", "dim_cliente", "dim_articulo", "dim_planta", "dim_cuenta",
           "dim_centro_coste", "fact_ventas", "fact_pedidos", "fact_contabilidad",
-          "fact_presupuesto"]
+          "fact_presupuesto", "fact_calidad_dato"]
 
 # Columnas que siempre son texto, aunque parezcan números (700, CC01...).
 TEXTO = {"cuenta", "centro_coste_id", "planta_id", "cliente_id", "articulo_id",
-         "pedido_id", "factura_id", "cliente_sk", "articulo_sk"}
+         "pedido_id", "factura_id", "cliente_sk", "articulo_sk", "lote", "fecha_lote"}
 ENTERAS = {"anio", "mes", "trimestre", "semana_iso", "dia_semana", "es_laborable",
            "linea", "cantidad", "es_exportacion", "is_current", "signo",
            "condiciones_pago_dias", "es_postventa"}
@@ -41,6 +43,7 @@ OCULTAS = {
     "fact_contabilidad": {"periodo", "importe_debe", "importe_haber", "importe_resultado",
                           "anio", "mes", "fecha"},
     "fact_presupuesto": {"periodo", "importe_presupuesto", "anio", "mes"},
+    "fact_calidad_dato": {"lote", "filas_revisadas", "filas_afectadas", "pct_afectado"},
 }
 
 
@@ -49,7 +52,7 @@ def tipo(tabla: str, col: str, serie: pd.Series) -> str:
         return "text"
     if col in ENTERAS:
         return "int"
-    if col == "fecha" or col.startswith("fecha_") or col in {"periodo", "effective_from", "effective_to"}:
+    if col == "fecha" or (col.startswith("fecha_") and col != "fecha_lote") or col in {"periodo", "effective_from", "effective_to"}:
         return "date"
     if pd.api.types.is_float_dtype(serie):
         return "decimal"
@@ -83,6 +86,8 @@ def tabla_tmdl(nombre: str, df: pd.DataFrame) -> str:
             out.append("\t\tisHidden")
         if nombre == "dim_fecha" and c == "fecha":
             out.append("\t\tisKey")
+        if nombre == "dim_fecha" and c == "nombre_mes":
+            out.append("\t\tsortByColumn: mes")
         out.append(f"\t\tlineageTag: {uid(f'col/{nombre}/{c}')}")
         out.append("\t\tsummarizeBy: none")
         out.append(f"\t\tsourceColumn: {c}\n")
@@ -146,6 +151,19 @@ MEDIDAS = [
      "\t\t\t\tVAR real  = signo * CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) )\n"
      "\t\t\t\tVAR ppto  = CALCULATE ( SUM ( fact_presupuesto[importe_presupuesto] ) )\n"
      "\t\t\t\tRETURN signo * ( real - ppto )\n\t\t\t)", "#,0", "Finanzas"),
+    ("Importe real",
+     "IF (\n\t\t\t\tISINSCOPE ( dim_cuenta[grupo] ),\n\t\t\t\tSUMX (\n\t\t\t\t\tVALUES ( dim_cuenta[cuenta] ),\n"
+     "\t\t\t\t\tMAX ( dim_cuenta[signo] ) * CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) )\n\t\t\t\t)\n\t\t\t)",
+     "#,0", "Finanzas"),
+    ("Importe presupuesto",
+     "IF ( ISINSCOPE ( dim_cuenta[grupo] ), SUM ( fact_presupuesto[importe_presupuesto] ) )", "#,0", "Finanzas"),
+    ("Reglas evaluadas", "COUNTROWS ( fact_calidad_dato )", "0", "Calidad del dato"),
+    ("Reglas con incidencias",
+     "COUNTROWS ( FILTER ( fact_calidad_dato, fact_calidad_dato[filas_afectadas] > 0 ) )", "0", "Calidad del dato"),
+    ("Filas afectadas", "SUM ( fact_calidad_dato[filas_afectadas] )", "#,0", "Calidad del dato"),
+    ("Filas en cuarentena",
+     'CALCULATE (\n\t\t\t\tSUM ( fact_calidad_dato[filas_afectadas] ),\n\t\t\t\tCONTAINSSTRING ( fact_calidad_dato[accion], "cuarentena" )\n\t\t\t)',
+     "#,0", "Calidad del dato"),
     ("Diferencia contabilidad - ventas", "[Ingresos real] - [Ventas netas]", "#,0.00", "Control"),
 ]
 
@@ -252,7 +270,7 @@ def main() -> None:
     ruta_m = args.ruta_datos.replace('"', '""')
     escribe(modelo / "definition" / "model.tmdl",
             "model Model\n\tculture: es-ES\n\tdefaultPowerBIDataSourceVersion: powerBI_V3\n"
-            "\tdiscourageImplicitMeasures\n\n"
+            "\tdiscourageImplicitMeasures\n\tannotation __PBI_TimeIntelligenceEnabled = 0\n\n"
             + "".join(f"ref table {t}\n" for t in [*TABLAS, "_Medidas"])
             + "\nref expression RutaDatos\n")
     escribe(modelo / "definition" / "expressions.tmdl",
@@ -264,54 +282,7 @@ def main() -> None:
     escribe(modelo / "definition" / "tables" / "_Medidas.tmdl", tabla_medidas())
     escribe(modelo / "definition" / "relationships.tmdl", relaciones_tmdl())
 
-    escribe(informe / "definition.pbir", json.dumps({
-        "$schema": f"{esquema}/report/definitionProperties/2.0.0/schema.json",
-        "version": "4.0",
-        "datasetReference": {"byPath": {"path": "../IAC.SemanticModel"}}}, indent=2) + "\n")
-    base = f"{esquema}/report/definition"
-    escribe(informe / "definition" / "version.json", json.dumps({
-        "$schema": f"{base}/versionMetadata/1.0.0/schema.json", "version": "2.0.0"}, indent=2) + "\n")
-    # Es el report.json que Power BI Desktop dejó tras reparar el primero.
-    escribe(informe / "definition" / "report.json", json.dumps({
-        "$schema": f"{base}/report/3.4.0/schema.json",
-        "themeCollection": {"baseTheme": {
-            "name": "CY24SU10",
-            "reportVersionAtImport": {"visual": "1.8.95", "report": "2.0.95", "page": "1.3.95"},
-            "type": "SharedResources"}},
-        "resourcePackages": [{"name": "SharedResources", "type": "SharedResources", "items": [
-            {"name": "CY24SU10", "path": "BaseThemes/CY24SU10.json", "type": "BaseTheme"}]}],
-        "settings": {"useEnhancedTooltips": False},
-        "linguisticSchemaSyncVersion": 2}, indent=2) + "\n")
-    escribe(informe / "definition" / "pages" / "pages.json", json.dumps({
-        "$schema": f"{base}/pagesMetadata/1.0.0/schema.json",
-        "pageOrder": ["pagina1"], "activePageName": "pagina1"}, indent=2) + "\n")
-    escribe(informe / "definition" / "pages" / "pagina1" / "page.json", json.dumps({
-        "$schema": f"{base}/page/2.0.0/schema.json",
-        "name": "pagina1", "displayName": "Pagina 1", "displayOption": "FitToPage",
-        "height": 720, "width": 1280}, indent=2) + "\n")
-    def campo(tipo_campo: str, entidad: str, prop: str) -> dict:
-        return {"field": {tipo_campo: {"Expression": {"SourceRef": {"Entity": entidad}}, "Property": prop}},
-                "queryRef": f"{entidad}.{prop}", "nativeQueryRef": prop}
-
-    def tabla_visual(nombre: str, x: int, y: int, ancho: int, alto: int, campos: list) -> None:
-        escribe(informe / "definition" / "pages" / "pagina1" / "visuals" / nombre / "visual.json",
-                json.dumps({
-                    "$schema": f"{base}/visualContainer/2.0.0/schema.json",
-                    "name": nombre,
-                    "position": {"x": x, "y": y, "z": 0, "height": alto, "width": ancho, "tabOrder": 0},
-                    "visual": {"visualType": "tableEx",
-                               "query": {"queryState": {"Values": {"projections": campos}}},
-                               "drillFilterOtherVisuals": True}}, indent=2) + "\n")
-
-    kpi = [campo("Column", "dim_fecha", "anio")] + [
-        campo("Measure", "_Medidas", m) for m in
-        ["Ventas netas", "Margen bruto %", "Peso exportación", "Entrada de pedidos",
-         "Book-to-bill", "EBITDA real", "EBITDA % real", "Desviación EBITDA %"]]
-    tabla_visual("kpi_anuales", 20, 20, 1240, 200, kpi)
-    mensual = [campo("Column", "dim_fecha", "anio"), campo("Column", "dim_fecha", "mes")] + [
-        campo("Measure", "_Medidas", m) for m in
-        ["Ventas netas", "Ingresos real", "Diferencia contabilidad - ventas"]]
-    tabla_visual("control_mensual", 20, 240, 1240, 460, mensual)
+    escribe_informe(informe)
     print("Proyecto escrito en", raiz)
 
 
