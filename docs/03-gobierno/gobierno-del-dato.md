@@ -47,9 +47,9 @@ Un dominio es un conjunto de datos con un responsable común. Los nombres de per
 |---|---|---|---|---|
 | Clientes | `dim_cliente` | Dirección comercial | Administración de ventas | Implementado |
 | Artículos | `dim_articulo` | Dirección de operaciones | Ingeniería de producto | Implementado |
-| Ventas | `fact_ventas`, `agg_margen_cliente_anio` | Dirección comercial | Administración de ventas | Implementado |
+| Ventas y pedidos | `fact_ventas`, `fact_pedidos`, `agg_margen_cliente_anio` | Dirección comercial | Administración de ventas | Implementado |
 | Calendario y plantas | `dim_fecha`, `dim_planta` | Dirección financiera | Control de gestión | Implementado |
-| Finanzas | Contabilidad y presupuesto | Dirección financiera | Control de gestión | Pendiente (fase 2) |
+| Finanzas | `dim_cuenta`, `dim_centro_coste`, `fact_contabilidad`, `fact_presupuesto`, `agg_real_vs_presupuesto`, `agg_pyg_mes` | Dirección financiera | Control de gestión | Implementado |
 | Calidad | No conformidades y reclamaciones | Dirección de calidad | Responsable de calidad de planta | Pendiente (fase 3) |
 | Operaciones | Producción, OEE y mantenimiento | Dirección de operaciones | Jefes de planta | Pendiente (fase 4) |
 | Personas | Plantilla y absentismo | Dirección de RRHH | Administración de personal | Pendiente (fase 4) |
@@ -79,6 +79,15 @@ Están en la capa silver ([`silver_transform.py`](../../fabric/silver/silver_tra
 | Ventas | Línea de factura repetida | Unicidad | Se descarta la copia |
 | Ventas | Cliente o artículo inexistente | Consistencia | A cuarentena con motivo |
 | Ventas | Fecha inválida, importe nulo, signo incoherente | Validez | A cuarentena con motivo |
+| Pedidos | Fecha en formato dd/mm/aaaa | Validez | Se convierte a aaaa-mm-dd |
+| Pedidos | Línea de pedido repetida | Unicidad | Se descarta la copia |
+| Pedidos | Cantidad o precio no positivos, fecha inválida | Validez | A cuarentena con motivo |
+| Pedidos | Cliente o artículo inexistente | Consistencia | A cuarentena con motivo |
+| Contabilidad | Fecha inválida, importe nulo o negativo | Validez | A cuarentena con motivo |
+| Contabilidad | Cuenta o centro de coste inexistente | Consistencia | A cuarentena con motivo |
+| Presupuesto | Periodo inválido, importe nulo | Validez | A cuarentena con motivo |
+| Presupuesto | Cuenta o centro de coste inexistente | Consistencia | A cuarentena con motivo |
+| Presupuesto | Misma clave (mes, cuenta, centro) repetida | Unicidad | Se conserva una y se descarta la copia |
 
 ### Qué se hace con un error
 
@@ -113,7 +122,7 @@ Los cambios en atributos de clientes y artículos no pisan el dato anterior: se 
 |---|---|---|
 | Dominios con propietario y gestor nombrados | 0 de 8 | 8 de 8 |
 | KPIs con definición aprobada | 0 | Todos los del glosario |
-| Reglas de calidad automatizadas | 12 | Más de 30 |
+| Reglas de calidad automatizadas | 29 | Más de 30 |
 | Columnas de gold con descripción | Parcial | 100 % |
 | Tiempo medio de resolución de una incidencia | Sin medir | Menos de 5 días laborables |
 | Revisiones de acceso hechas | 0 | 4 al año |
