@@ -28,7 +28,8 @@
                 }
               },
               "queryRef": "fact_calidad_dato.fecha_lote",
-              "nativeQueryRef": "fecha_lote"
+              "nativeQueryRef": "fecha_lote",
+              "displayName": "Día de carga"
             }
           ]
         }
