@@ -31,6 +31,7 @@ CSV de origen → bronze → silver → gold
 | `dim_centro_coste` | Centros de coste y su planta |
 | `fact_contabilidad` | Un apunte del mayor, con `importe_resultado` = haber − debe y `periodo` (primer día del mes) |
 | `fact_presupuesto` | Presupuesto por mes, cuenta y centro de coste, con `periodo` (primer día del mes) |
+| `fact_calidad_dato` | Resultado de las reglas de calidad: última ejecución por lote, tabla y regla, con filas revisadas y afectadas |
 | `agg_margen_cliente_anio` | Ventas, coste y margen por cliente y año |
 | `agg_real_vs_presupuesto` | Real, presupuesto y desviación favorable por mes, cuenta y centro |
 | `agg_pyg_mes` | Cuenta de resultados mensual: ingresos, gastos, EBITDA y resultado antes de impuestos, con presupuesto |
@@ -112,7 +113,7 @@ La prueba hace tres cargas:
 3. **Fase 2** (sobre el lote 2): comprueba pedidos (fechas, duplicados, cuarentena), que silver de contabilidad y presupuesto igualan a la referencia, que los **ingresos contables cuadran con las ventas mes a mes**, que real y presupuesto no pierden ni duplican filas, que el EBITDA y el resultado salen de las cuentas y que la entrada de pedidos es razonable frente a las ventas. También que repetir la carga da las mismas filas en todas las tablas.
 4. **Lote 3**: añade a propósito filas malas en asientos y presupuesto (fecha rota, importe vacío o negativo, cuenta y centro que no existen, mes 13, clave repetida) y comprueba que cada una cae en su motivo de cuarentena y no contamina silver. Los datos sintéticos no traen estos errores, por eso se inyectan aquí.
 
-Resultado esperado: 66 de 66 comprobaciones correctas.
+Resultado esperado: 67 de 67 comprobaciones correctas.
 
 ## Llevarlo a Fabric
 

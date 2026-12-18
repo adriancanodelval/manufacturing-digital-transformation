@@ -2,7 +2,7 @@
 
 Empresa: Industrial Automotive Components, S.A. (IAC). Parte de las tablas gold descritas en [fabric/README](../../fabric/README.md). Las definiciones de los KPIs vienen del [glosario](../03-gobierno/glosario-kpis.md) y los permisos de [seguridad y accesos](../03-gobierno/seguridad-y-accesos.md).
 
-> **Estado.** Es un diseño. Las medidas DAX y los roles de seguridad **no están probados** hasta que el modelo se abra en Power BI Desktop. Cada sección dice qué falta comprobar.
+> **Estado.** El modelo está generado como proyecto de Power BI en [`powerbi/`](../../powerbi/LEEME.md) y se ha abierto en Desktop. Verificadas con datos: ventas, margen bruto %, EBITDA %, book-to-bill, desviación del EBITDA y la conciliación contabilidad-ventas. **Sin probar con datos:** las medidas `Importe real`, `Importe presupuesto` y las de calidad del dato. **No implementados:** los roles de seguridad. El informe está descrito en [dashboard](dashboard.md).
 
 ## 1. Qué es y para qué sirve
 
@@ -68,6 +68,8 @@ erDiagram
 | `fact_presupuesto` | `dim_centro_coste` | `centro_coste_id` | Activa |
 
 Reglas: todas las relaciones son de **uno a muchos** con filtro en **un solo sentido** (de la dimensión al hecho). `dim_fecha` se marca como **tabla de fechas** por la columna `fecha`.
+
+`fact_calidad_dato` (resultado de las reglas de calidad de silver: lote, tabla, regla, acción, filas revisadas y afectadas) **no tiene relaciones**. Es una tabla independiente para la página *Calidad del dato*. El modelo tiene **12 tablas** más la de medidas.
 
 Dos consecuencias que conviene conocer:
 
@@ -178,6 +180,30 @@ SUMX (
 
 `Desviación favorable` es positiva si el resultado es mejor que lo previsto: más ingreso o menos gasto. Es la misma convención que `agg_real_vs_presupuesto` en gold.
 
+### Importes por cuenta (carpeta *Finanzas*)
+
+Para la cuenta de resultados en matriz, con una fila por grupo y cuenta:
+
+```dax
+Importe real = IF ( ISINSCOPE ( dim_cuenta[grupo] ),
+    SUMX ( VALUES ( dim_cuenta[cuenta] ),
+        MAX ( dim_cuenta[signo] ) * CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) ) ) )
+Importe presupuesto = IF ( ISINSCOPE ( dim_cuenta[grupo] ), SUM ( fact_presupuesto[importe_presupuesto] ) )
+```
+
+Devuelven vacío en los totales para no mezclar ingresos y gastos en una sola suma.
+
+### Calidad del dato (carpeta *Calidad del dato*)
+
+```dax
+Reglas evaluadas = COUNTROWS ( fact_calidad_dato )
+Reglas con incidencias = COUNTROWS ( FILTER ( fact_calidad_dato, fact_calidad_dato[filas_afectadas] > 0 ) )
+Filas afectadas = SUM ( fact_calidad_dato[filas_afectadas] )
+Filas en cuarentena = CALCULATE ( [Filas afectadas], CONTAINSSTRING ( fact_calidad_dato[accion], "cuarentena" ) )
+```
+
+`fact_calidad_dato` guarda solo la última ejecución de cada regla por lote y tabla.
+
 ### Control (carpeta *Control*, visible solo para finanzas)
 
 ```dax
@@ -233,6 +259,7 @@ Cuando el modelo se abra en Desktop, se comprueba:
 | `EBITDA % real` por año | 9,6 / 9,8 / 9,6 % |
 | `Book-to-bill` por año | 1,04 / 1,02 / 1,02 |
 | `Diferencia contabilidad - ventas` por mes | 0 en los 36 meses |
+| `Desviación EBITDA %` por año | −4,4 / −8,6 / −9,5 % (total −7,7 %) |
 | `Ventas netas` al filtrar por una planta | Suma de las dos plantas = total |
 | Cliente con cambio de segmento (por ejemplo `CLI-0003`) | Aparece con las dos versiones en el detalle y una vez en el agregado actual |
 | Filtro por planta sobre `EBITDA real` | Falta el coste de los centros generales (esperado) |
@@ -242,7 +269,7 @@ Los valores salen de las pruebas de Spark en local. Si Desktop da otra cifra, el
 ## 7. Cómo se despliega
 
 1. Desarrollo en `IAC_DEV`: el modelo se publica desde Desktop o se crea como Direct Lake sobre `wh_gold`.
-2. Los ficheros del modelo van en `fabric/semantic-model/` como proyecto de Power BI (formato TMDL), para que los cambios pasen por pull request.
+2. Los ficheros del modelo van en `powerbi/` como proyecto de Power BI (formato TMDL), generados por `fabric/semantic-model/generar_proyecto.py`, para que los cambios pasen por pull request. Hoy el modelo lee los CSV de `powerbi/datos/` desde GitHub, no el Warehouse.
 3. Despliegue a `IAC_PROD` con el pipeline de despliegue. Las reglas del pipeline cambian el origen de dev a prod.
 4. Etiqueta de sensibilidad **Restringido** en el modelo, porque contiene márgenes y costes.
 
