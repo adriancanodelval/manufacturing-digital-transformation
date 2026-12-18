@@ -1,0 +1,106 @@
+table fact_ventas
+	lineageTag: 74972cce-957a-561d-8143-b1fdbff6f489
+
+	column factura_id
+		dataType: string
+		lineageTag: 5e5319ac-d197-5138-8763-c583940978ba
+		summarizeBy: none
+		sourceColumn: factura_id
+
+	column linea
+		dataType: int64
+		formatString: 0
+		lineageTag: bae1ce12-a496-5cb2-a41d-538cd2210ac7
+		summarizeBy: none
+		sourceColumn: linea
+
+	column fecha_factura
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: 7d2b151d-9fb5-5303-8fd3-a73e75505bc6
+		summarizeBy: none
+		sourceColumn: fecha_factura
+
+	column cliente_sk
+		dataType: string
+		isHidden
+		lineageTag: 1738c63c-2a5a-5980-bd1b-1dbe583f42b0
+		summarizeBy: none
+		sourceColumn: cliente_sk
+
+	column articulo_sk
+		dataType: string
+		isHidden
+		lineageTag: 03297690-b46e-51d9-9432-4530f4998665
+		summarizeBy: none
+		sourceColumn: articulo_sk
+
+	column planta_id
+		dataType: string
+		lineageTag: cf39a5c1-63b6-5c9c-a167-727e6223ef7e
+		summarizeBy: none
+		sourceColumn: planta_id
+
+	column tipo_doc
+		dataType: string
+		lineageTag: 1470b9bb-a0a3-5211-8615-aaafc81fd6af
+		summarizeBy: none
+		sourceColumn: tipo_doc
+
+	column cantidad
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: fa7ad0fb-f1d7-5c1f-80f0-a040f54166fe
+		summarizeBy: none
+		sourceColumn: cantidad
+
+	column precio_unitario
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 4ebba458-dd41-5eed-b048-dd7639c7b74e
+		summarizeBy: none
+		sourceColumn: precio_unitario
+
+	column descuento_pct
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: a2a9b31d-728c-5c57-85f4-e4133c56906b
+		summarizeBy: none
+		sourceColumn: descuento_pct
+
+	column importe_neto
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: bf95e2a8-6b5b-5f53-bb07-3d02fc651188
+		summarizeBy: none
+		sourceColumn: importe_neto
+
+	column coste_estandar
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 9d500b19-afeb-56cf-9eb0-c0428b8310ee
+		summarizeBy: none
+		sourceColumn: coste_estandar
+
+	column margen_bruto
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: c4b32304-7c38-5843-9d1e-01808a18ee41
+		summarizeBy: none
+		sourceColumn: margen_bruto
+
+	partition fact_ventas = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "fact_ventas.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"factura_id", type text}, {"linea", Int64.Type}, {"fecha_factura", type date}, {"cliente_sk", type text}, {"articulo_sk", type text}, {"planta_id", type text}, {"tipo_doc", type text}, {"cantidad", Int64.Type}, {"precio_unitario", type number}, {"descuento_pct", type number}, {"importe_neto", type number}, {"coste_estandar", type number}, {"margen_bruto", type number}}, "en-US")
+				in
+				    Tipos

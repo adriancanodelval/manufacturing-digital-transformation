@@ -2,12 +2,13 @@
 
 Uso:
     python3 fabric/semantic-model/generar_proyecto.py --salida CARPETA \
-        --ruta-datos "C:\\ruta\\a\\datos" [--gold-parquet RUTA/gold.db]
+        --ruta-datos "https://raw.githubusercontent.com/<usuario>/<repo>/<rama>/powerbi/datos" \
+        [--gold-parquet RUTA/gold.db]
 
 - Crea CARPETA/IAC.pbip, IAC.SemanticModel y IAC.Report.
 - Con --gold-parquet, además exporta las tablas gold a CSV en CARPETA/datos.
-- Las tablas se leen de CSV con un parámetro `RutaDatos`. Para cambiar de
-  carpeta basta editar ese parámetro en Power BI Desktop.
+- Las tablas se leen de CSV con un parámetro `RutaDatos`: la URL de la carpeta
+  `powerbi/datos` del repositorio en GitHub (repositorio público, sin credenciales).
 
 El diseño está en docs/04-modelo-semantico/modelo-semantico.md.
 """
@@ -97,7 +98,7 @@ def tabla_tmdl(nombre: str, df: pd.DataFrame) -> str:
         "\t\tmode: import",
         "\t\tsource =",
         "\t\t\t\tlet",
-        f'\t\t\t\t    Origen = Csv.Document(File.Contents(RutaDatos & "\\{nombre}.csv"), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),',
+        f'\t\t\t\t    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "{nombre}.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),',
         "\t\t\t\t    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),",
         f'\t\t\t\t    Tipos = Table.TransformColumnTypes(Encabezados, {{{tipos_m}}}, "en-US")',
         "\t\t\t\tin",

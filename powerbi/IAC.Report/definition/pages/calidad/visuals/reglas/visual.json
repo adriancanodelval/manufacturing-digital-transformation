@@ -1,0 +1,119 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "name": "reglas",
+  "position": {
+    "x": 628,
+    "y": 166,
+    "z": 0,
+    "height": 542,
+    "width": 636,
+    "tabOrder": 0
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "drillFilterOtherVisuals": true,
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "fact_calidad_dato"
+                    }
+                  },
+                  "Property": "tabla"
+                }
+              },
+              "queryRef": "fact_calidad_dato.tabla",
+              "nativeQueryRef": "tabla"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "fact_calidad_dato"
+                    }
+                  },
+                  "Property": "regla"
+                }
+              },
+              "queryRef": "fact_calidad_dato.regla",
+              "nativeQueryRef": "regla"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "fact_calidad_dato"
+                    }
+                  },
+                  "Property": "accion"
+                }
+              },
+              "queryRef": "fact_calidad_dato.accion",
+              "nativeQueryRef": "accion"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Medidas"
+                    }
+                  },
+                  "Property": "Filas afectadas"
+                }
+              },
+              "queryRef": "_Medidas.Filas afectadas",
+              "nativeQueryRef": "Filas afectadas"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Measure": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "_Medidas"
+                  }
+                },
+                "Property": "Filas afectadas"
+              }
+            },
+            "direction": "Descending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Reglas y acción aplicada'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

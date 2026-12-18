@@ -1,0 +1,24 @@
+# Dashboard Power BI de IAC
+
+Proyecto de Power BI (formato PBIP) con el modelo semántico y el informe de cinco páginas
+(Resumen ejecutivo, Comercial, Finanzas, Calidad del dato y Control del modelo).
+Los datos son sintéticos.
+
+## Cómo abrirlo
+
+1. Descarga o clona el repositorio.
+2. Abre `powerbi/IAC.pbip` con Power BI Desktop. Hace falta una versión reciente con la
+   función de proyectos de Power BI (PBIP) activada en *Archivo → Opciones → Características en versión preliminar*.
+3. Si Power BI pide credenciales para la fuente web, elige **Anónimo**. Los datos son públicos.
+4. Pulsa **Actualizar** para cargar los datos.
+
+## De dónde salen los datos
+
+Las tablas se leen de los CSV de `powerbi/datos/`, directamente desde GitHub (parámetro `RutaDatos`).
+Los CSV son la exportación de la capa gold de `fabric/`.
+Para usar tus propios CSV cambia el parámetro `RutaDatos` en *Transformar datos → Administrar parámetros*.
+
+## Cómo se genera
+
+El proyecto lo genera `fabric/semantic-model/generar_proyecto.py`. No lo edites a mano:
+cambia el generador y vuelve a ejecutarlo. El diseño está en `docs/04-modelo-semantico/`.

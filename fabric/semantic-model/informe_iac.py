@@ -94,28 +94,51 @@ def visual(nombre: str, tipo: str, x: int, y: int, ancho: int, alto: int, consul
             "visual": cuerpo}
 
 
+# Diseño: menú lateral oscuro a la izquierda y área de contenido a la derecha.
+X0, ANCHO_C = 216, 1048          # área de contenido (x inicial, ancho)
+PAGINAS_MENU = ["Resumen ejecutivo", "Comercial", "Finanzas", "Calidad del dato", "Control del modelo"]
+
+
+def _sin_caja() -> dict:
+    return {"background": [{"properties": {"show": _lit("false")}}],
+            "border": [{"properties": {"show": _lit("false")}}]}
+
+
+def _texto(nombre, x, y, ancho, alto, texto, tam, negrita, color, contenedor):
+    return visual(nombre, "textbox", x, y, ancho, alto, objetos={"general": [{"properties": {"paragraphs": [
+        {"textRuns": [{"value": texto, "textStyle": {
+            "fontFamily": "Segoe UI Semibold" if negrita else "Segoe UI",
+            "fontSize": f"{tam}pt", "fontWeight": "bold" if negrita else "normal", "color": color}}]}]}}]},
+        contenedor=contenedor)
+
+
 def cabecera(titulo: str, subtitulo: str) -> list[dict]:
-    fondo = {"background": [{"properties": {"show": _lit("true"), "color": _color(AZUL_NOCHE)}}],
-             "border": [{"properties": {"show": _lit("false")}}]}
-
-    def caja(nombre, x, ancho, texto, tam, negrita, color):
-        return visual(nombre, "textbox", x, 0, ancho, 56, objetos={"general": [{"properties": {"paragraphs": [
-            {"textRuns": [{"value": texto, "textStyle": {
-                "fontFamily": "Segoe UI Semibold" if negrita else "Segoe UI",
-                "fontSize": f"{tam}pt", "fontWeight": "bold" if negrita else "normal", "color": color}}]}]}}]},
-            contenedor=fondo)
-    return [caja("cab_titulo", 0, 820, f"IAC  |  {titulo}", 20, True, "#FFFFFF"),
-            caja("cab_sub", 820, 460, subtitulo, 11, False, "#BFD4E8")]
+    """Menú lateral (marca y navegación entre páginas) y título de la página."""
+    lateral = {"background": [{"properties": {"show": _lit("true"), "color": _color(AZUL_NOCHE)}}],
+               "border": [{"properties": {"show": _lit("false")}}]}
+    return [
+        _texto("menu_fondo", 0, 0, 200, 720, "IAC", 24, True, "#FFFFFF", lateral),
+        visual("menu_paginas", "pageNavigator", 0, 80, 200, 300, contenedor=_sin_caja()),
+        _texto("cab_titulo", X0, 10, 520, 34, titulo, 18, True, AZUL_NOCHE, _sin_caja()),
+        _texto("cab_sub", X0, 42, 520, 26, subtitulo, 10, False, GRIS_ACERO, _sin_caja()),
+    ]
 
 
-def tarjeta(nombre, x, y, ancho, medida):
-    return visual(nombre, "card", x, y, ancho, 92, {"Values": {"projections": [med(medida)]}})
+def tarjeta(nombre, x, y, ancho, medida, alto=78):
+    return visual(nombre, "card", x, y, ancho, alto, {"Values": {"projections": [med(medida)]}})
 
 
 def segmentador(nombre, x, ancho, entidad, prop, titulo):
-    return visual(nombre, "slicer", x, 68, ancho, 48, {"Values": {"projections": [col(entidad, prop)]}},
+    return visual(nombre, "slicer", x, 8, ancho, 64, {"Values": {"projections": [col(entidad, prop)]}},
                   objetos={"data": [{"properties": {"mode": _txt("Dropdown")}}]},
                   contenedor={"title": [{"properties": {"show": _lit("true"), "text": _txt(titulo)}}]})
+
+
+def segmentadores(lista: list[tuple]) -> list[dict]:
+    """Segmentadores alineados a la derecha de la cabecera. lista = [(nombre, entidad, prop, título)]."""
+    ancho = 190
+    x = X0 + ANCHO_C - ancho * len(lista) - 10 * (len(lista) - 1)
+    return [segmentador(n, x + i * (ancho + 10), ancho, e, p, t) for i, (n, e, p, t) in enumerate(lista)]
 
 
 def grafico(nombre, tipo, x, y, ancho, alto, titulo, categoria, medidas, orden=None):
@@ -133,88 +156,98 @@ def _orden(medida: str) -> dict:
     return {"field": med(medida)["field"]}
 
 
-def _fila_tarjetas(prefijo: str, medidas: list[str], y: int = 124) -> list[dict]:
-    n = len(medidas)
-    ancho = int((1240 - 12 * (n - 1)) / n)
-    return [tarjeta(f"{prefijo}_{i}", 20 + i * (ancho + 12), y, ancho, m) for i, m in enumerate(medidas)]
+def _tarjetas(prefijo: str, medidas: list[str], por_fila: int, y: int = 80, alto: int = 78):
+    """Rejilla de tarjetas; devuelve (visuales, y donde acaba)."""
+    ancho = int((ANCHO_C - 12 * (por_fila - 1)) / por_fila)
+    vis = []
+    for i, m in enumerate(medidas):
+        f, c = divmod(i, por_fila)
+        vis.append(tarjeta(f"{prefijo}_{i}", X0 + c * (ancho + 12), y + f * (alto + 8), ancho, m, alto))
+    filas = -(-len(medidas) // por_fila)
+    return vis, y + filas * (alto + 8)
+
+
+def _partir(n: int, huecos: int = 12) -> list[int]:
+    """Anchos de n columnas iguales dentro del área de contenido."""
+    ancho = int((ANCHO_C - huecos * (n - 1)) / n)
+    return [ancho] * n
 
 
 # ----------------------------------------------------------------------------- #
 # Páginas
 # ----------------------------------------------------------------------------- #
 def paginas() -> list[tuple[str, str, list[dict]]]:
-    anio = ("dim_fecha", "anio")
+    seg_anio = ("seg_anio", "dim_fecha", "anio", "Año")
     mes = col("dim_fecha", "nombre_mes")
 
+    k, y = _tarjetas("kpi", ["Ventas netas", "Margen bruto %", "EBITDA real", "EBITDA % real",
+                             "Entrada de pedidos", "Desviación EBITDA %"], 3)
     resumen = [
-        *cabecera("Resumen ejecutivo", "Ventas, margen, EBITDA y pedidos"),
-        segmentador("seg_anio", 20, 200, *anio, "Año"),
-        *_fila_tarjetas("kpi", ["Ventas netas", "Margen bruto %", "EBITDA real", "EBITDA % real",
-                                "Entrada de pedidos", "Desviación EBITDA %"]),
-        grafico("ventas_mes", "lineChart", 20, 230, 610, 230, "Ventas netas por mes frente al año anterior",
+        *cabecera("Resumen ejecutivo", "Ventas, margen, EBITDA y pedidos"), *segmentadores([seg_anio]), *k,
+        grafico("ventas_mes", "lineChart", X0, y, 624, 226, "Ventas netas por mes frente al año anterior",
                 mes, ["Ventas netas", "Ventas netas año anterior"]),
-        grafico("ebitda_mes", "clusteredColumnChart", 650, 230, 610, 230, "EBITDA real y presupuesto por mes",
-                mes, ["EBITDA real", "EBITDA presupuesto"]),
-        grafico("ventas_planta", "clusteredBarChart", 20, 474, 400, 226, "Ventas netas por planta",
-                col("dim_planta", "ciudad"), ["Ventas netas"]),
-        grafico("ventas_pais", "clusteredBarChart", 440, 474, 400, 226, "Ventas netas por país",
+        grafico("ventas_pais", "clusteredBarChart", X0 + 636, y, 412, 226, "Ventas netas por país",
                 col("dim_cliente", "pais"), ["Ventas netas"], orden=_orden("Ventas netas")),
-        grafico("margen_familia", "clusteredBarChart", 860, 474, 400, 226, "Margen bruto % por familia",
+        grafico("ebitda_mes", "clusteredColumnChart", X0, y + 238, 520, 708 - y - 238, "EBITDA real y presupuesto por mes",
+                mes, ["EBITDA real", "EBITDA presupuesto"]),
+        grafico("ventas_planta", "clusteredBarChart", X0 + 532, y + 238, 240, 708 - y - 238, "Ventas netas por planta",
+                col("dim_planta", "ciudad"), ["Ventas netas"]),
+        grafico("margen_familia", "clusteredBarChart", X0 + 784, y + 238, 264, 708 - y - 238, "Margen bruto % por familia",
                 col("dim_articulo", "familia"), ["Margen bruto %"], orden=_orden("Margen bruto %")),
     ]
 
+    k, y = _tarjetas("kpi", ["Ventas netas", "Peso exportación", "Concentración top 10", "Book-to-bill"], 4)
+    a = _partir(3)
     comercial = [
         *cabecera("Comercial", "Clientes, mercados y cartera de pedidos"),
-        segmentador("seg_anio", 20, 200, *anio, "Año"),
-        segmentador("seg_segmento", 232, 200, "dim_cliente", "segmento", "Segmento de cliente"),
-        segmentador("seg_planta", 444, 200, "dim_planta", "ciudad", "Planta"),
-        *_fila_tarjetas("kpi", ["Ventas netas", "Peso exportación", "Concentración top 10", "Book-to-bill"]),
-        grafico("ventas_pais", "clusteredBarChart", 20, 230, 400, 230, "Ventas netas por país",
+        *segmentadores([seg_anio, ("seg_segmento", "dim_cliente", "segmento", "Segmento"),
+                        ("seg_planta", "dim_planta", "ciudad", "Planta")]), *k,
+        grafico("ventas_pais", "clusteredBarChart", X0, y, a[0], 220, "Ventas netas por país",
                 col("dim_cliente", "pais"), ["Ventas netas"], orden=_orden("Ventas netas")),
-        grafico("ventas_familia", "clusteredBarChart", 432, 230, 400, 230, "Ventas netas por familia",
+        grafico("ventas_familia", "clusteredBarChart", X0 + a[0] + 12, y, a[1], 220, "Ventas netas por familia",
                 col("dim_articulo", "familia"), ["Ventas netas"], orden=_orden("Ventas netas")),
-        grafico("pedidos_ventas", "clusteredColumnChart", 844, 230, 416, 230, "Pedidos y ventas por mes",
-                mes, ["Entrada de pedidos", "Ventas netas"]),
-        tabla("clientes", 20, 474, 1240, 226, "Clientes",
+        grafico("pedidos_ventas", "clusteredColumnChart", X0 + 2 * (a[0] + 12), y, a[2], 220,
+                "Pedidos y ventas por mes", mes, ["Entrada de pedidos", "Ventas netas"]),
+        tabla("clientes", X0, y + 232, ANCHO_C, 708 - y - 232, "Clientes",
               [col("dim_cliente", "nombre"), col("dim_cliente", "segmento")],
               ["Ventas netas", "Margen bruto %", "Entrada de pedidos", "Variación ventas %"],
               orden=_orden("Ventas netas")),
     ]
 
+    k, y = _tarjetas("kpi", ["Ingresos real", "EBITDA real", "EBITDA presupuesto",
+                             "Desviación EBITDA", "Desviación EBITDA %"], 5)
+    a = _partir(2)
     finanzas = [
-        *cabecera("Finanzas", "Resultado real contra presupuesto"),
-        segmentador("seg_anio", 20, 200, *anio, "Año"),
-        *_fila_tarjetas("kpi", ["Ingresos real", "EBITDA real", "EBITDA presupuesto",
-                                "Desviación EBITDA", "Desviación EBITDA %"]),
-        grafico("ebitda_mes", "clusteredColumnChart", 20, 230, 610, 230, "EBITDA real y presupuesto por mes",
+        *cabecera("Finanzas", "Resultado real contra presupuesto"), *segmentadores([seg_anio]), *k,
+        grafico("ebitda_mes", "clusteredColumnChart", X0, y, a[0], 220, "EBITDA real y presupuesto por mes",
                 mes, ["EBITDA real", "EBITDA presupuesto"]),
-        grafico("desv_mes", "clusteredColumnChart", 650, 230, 610, 230, "Desviación del EBITDA por mes",
+        grafico("desv_mes", "clusteredColumnChart", X0 + a[0] + 12, y, a[1], 220, "Desviación del EBITDA por mes",
                 mes, ["Desviación EBITDA"]),
-        visual("pyg", "pivotTable", 20, 474, 1240, 226,
+        visual("pyg", "pivotTable", X0, y + 232, ANCHO_C, 708 - y - 232,
                {"Rows": {"projections": [col("dim_cuenta", "grupo"), col("dim_cuenta", "descripcion")]},
                 "Values": {"projections": [med("Importe real"), med("Importe presupuesto"),
                                            med("Desviación favorable")]}},
                "Cuenta de resultados: real, presupuesto y desviación favorable"),
     ]
 
+    k, y = _tarjetas("kpi", ["Reglas evaluadas", "Reglas con incidencias", "Filas afectadas",
+                             "Filas en cuarentena"], 4)
     calidad = [
         *cabecera("Calidad del dato", "Reglas de silver y filas en cuarentena"),
-        segmentador("seg_lote", 20, 200, "fact_calidad_dato", "fecha_lote", "Día de carga"),
-        *_fila_tarjetas("kpi", ["Reglas evaluadas", "Reglas con incidencias", "Filas afectadas",
-                                "Filas en cuarentena"]),
-        grafico("por_tabla", "clusteredBarChart", 20, 230, 500, 470, "Filas afectadas por tabla",
+        *segmentadores([("seg_lote", "fact_calidad_dato", "fecha_lote", "Día de carga")]), *k,
+        grafico("por_tabla", "clusteredBarChart", X0, y, 400, 708 - y, "Filas afectadas por tabla",
                 col("fact_calidad_dato", "tabla"), ["Filas afectadas"], orden=_orden("Filas afectadas")),
-        tabla("reglas", 540, 230, 720, 470, "Reglas y acción aplicada",
+        tabla("reglas", X0 + 412, y, ANCHO_C - 412, 708 - y, "Reglas y acción aplicada",
               [col("fact_calidad_dato", "tabla"), col("fact_calidad_dato", "regla"),
                col("fact_calidad_dato", "accion")], ["Filas afectadas"], orden=_orden("Filas afectadas")),
     ]
 
     control = [
         *cabecera("Control del modelo", "Comprobaciones: las diferencias deben ser cero"),
-        tabla("kpi_anuales", 20, 70, 1240, 200, "Indicadores por año", [col("dim_fecha", "anio")],
+        tabla("kpi_anuales", X0, 80, ANCHO_C, 200, "Indicadores por año", [col("dim_fecha", "anio")],
               ["Ventas netas", "Margen bruto %", "Peso exportación", "Entrada de pedidos", "Book-to-bill",
                "EBITDA real", "EBITDA % real", "Desviación EBITDA %"]),
-        tabla("control_mensual", 20, 290, 1240, 410, "Conciliación mensual contabilidad y ventas",
+        tabla("control_mensual", X0, 292, ANCHO_C, 416, "Conciliación mensual contabilidad y ventas",
               [col("dim_fecha", "anio"), col("dim_fecha", "mes")],
               ["Ventas netas", "Ingresos real", "Diferencia contabilidad - ventas"]),
     ]

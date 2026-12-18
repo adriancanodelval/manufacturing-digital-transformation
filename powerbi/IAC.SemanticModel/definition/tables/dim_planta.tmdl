@@ -1,0 +1,36 @@
+table dim_planta
+	lineageTag: 7b9b0bfe-1861-591c-b0d3-c15a2a6f0578
+
+	column planta_id
+		dataType: string
+		lineageTag: 00e283c4-357a-58d7-b6c0-c3a6f5d69e7b
+		summarizeBy: none
+		sourceColumn: planta_id
+
+	column ciudad
+		dataType: string
+		lineageTag: 54b017e2-d72c-57be-bc7f-6ec8a275cf1e
+		summarizeBy: none
+		sourceColumn: ciudad
+
+	column proceso
+		dataType: string
+		lineageTag: 41757d9f-f76d-512b-b41b-7b0e13d49fc4
+		summarizeBy: none
+		sourceColumn: proceso
+
+	column region
+		dataType: string
+		lineageTag: 39a6e753-df4d-5039-8efe-4513fc512543
+		summarizeBy: none
+		sourceColumn: region
+
+	partition dim_planta = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "dim_planta.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"planta_id", type text}, {"ciudad", type text}, {"proceso", type text}, {"region", type text}}, "en-US")
+				in
+				    Tipos

@@ -1,0 +1,64 @@
+relationship 491c2e8f-97a8-5952-990b-2913c43360e5
+	fromColumn: fact_ventas.fecha_factura
+	toColumn: dim_fecha.fecha
+
+relationship 5aa0dfd2-d252-52a0-899a-3c262b2da2e0
+	fromColumn: fact_ventas.cliente_sk
+	toColumn: dim_cliente.cliente_sk
+
+relationship bb08e202-e6c0-5405-adbe-27deeb8ad29a
+	fromColumn: fact_ventas.articulo_sk
+	toColumn: dim_articulo.articulo_sk
+
+relationship 79f4cfe5-6be7-5931-ad0a-90de275fa675
+	fromColumn: fact_ventas.planta_id
+	toColumn: dim_planta.planta_id
+
+relationship 0cb7c6b2-12fc-5c21-bb26-31f5e20a4e11
+	fromColumn: fact_pedidos.fecha_pedido
+	toColumn: dim_fecha.fecha
+
+relationship 73b316a2-3253-529f-a2ea-e85bfce4ba51
+	isActive: false
+	fromColumn: fact_pedidos.fecha_entrega_solicitada
+	toColumn: dim_fecha.fecha
+
+relationship 28725914-28cb-5431-817e-02b79d4ec105
+	fromColumn: fact_pedidos.cliente_sk
+	toColumn: dim_cliente.cliente_sk
+
+relationship 90080af5-d6ef-5dd1-89be-e205beb3f32c
+	fromColumn: fact_pedidos.articulo_sk
+	toColumn: dim_articulo.articulo_sk
+
+relationship db3fb0ed-6776-5838-b53a-1969477ad4a6
+	fromColumn: fact_pedidos.planta_id
+	toColumn: dim_planta.planta_id
+
+relationship ad20859b-362d-5716-af1f-d4dc5d2d74e7
+	fromColumn: fact_contabilidad.periodo
+	toColumn: dim_fecha.fecha
+
+relationship c43ba5b6-ccf6-5209-8921-cd878b77295c
+	fromColumn: fact_contabilidad.cuenta
+	toColumn: dim_cuenta.cuenta
+
+relationship 9cc5b7c4-85d6-5b9b-82fe-23132f940fb3
+	fromColumn: fact_contabilidad.centro_coste_id
+	toColumn: dim_centro_coste.centro_coste_id
+
+relationship 68433aaa-1e98-5935-b265-679633cea926
+	fromColumn: fact_contabilidad.planta_id
+	toColumn: dim_planta.planta_id
+
+relationship 9fa5a9e2-8b70-5eed-902c-d4c97e59ee95
+	fromColumn: fact_presupuesto.periodo
+	toColumn: dim_fecha.fecha
+
+relationship fd1e17b9-2193-59bf-b822-075b06f5001b
+	fromColumn: fact_presupuesto.cuenta
+	toColumn: dim_cuenta.cuenta
+
+relationship 6f177538-1675-5388-9cb4-f629f3ca7cc2
+	fromColumn: fact_presupuesto.centro_coste_id
+	toColumn: dim_centro_coste.centro_coste_id
