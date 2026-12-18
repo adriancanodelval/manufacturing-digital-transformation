@@ -28,7 +28,8 @@
                 }
               },
               "queryRef": "dim_planta.ciudad",
-              "nativeQueryRef": "ciudad"
+              "nativeQueryRef": "ciudad",
+              "displayName": "Planta"
             }
           ]
         }

@@ -3,7 +3,7 @@
   "name": "ventas_familia",
   "position": {
     "x": 569,
-    "y": 166,
+    "y": 180,
     "z": 0,
     "height": 220,
     "width": 341,
@@ -68,6 +68,34 @@
           }
         ]
       }
+    },
+    "objects": {
+      "categoryAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "valueAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "visualContainerObjects": {
       "title": [

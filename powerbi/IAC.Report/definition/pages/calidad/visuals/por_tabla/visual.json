@@ -3,9 +3,9 @@
   "name": "por_tabla",
   "position": {
     "x": 216,
-    "y": 166,
+    "y": 180,
     "z": 0,
-    "height": 542,
+    "height": 528,
     "width": 400,
     "tabOrder": 0
   },
@@ -68,6 +68,34 @@
           }
         ]
       }
+    },
+    "objects": {
+      "categoryAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "valueAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "visualContainerObjects": {
       "title": [
