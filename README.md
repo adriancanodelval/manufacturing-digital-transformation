@@ -21,6 +21,7 @@ Construir, paso a paso y con criterio de consultoría, lo que haría un proyecto
 | `docs/00-empresa/` | Ficha de la empresa, procesos y sistemas actuales |
 | `docs/01-estrategia/` | Diagnóstico, casos de uso, hoja de ruta y business case |
 | `docs/02-arquitectura/` | Arquitectura Fabric, medallion, gobierno y seguridad |
+| `docs/03-gobierno/` | Gobierno del dato, glosario de KPIs y seguridad y accesos |
 | `data/synthetic/` | Generador Python de datos sintéticos |
 | `fabric/bronze` `silver` `gold` | Código SQL y notebooks por capa |
 | `fabric/semantic-model/` | Modelos semánticos y diseño funcional |
