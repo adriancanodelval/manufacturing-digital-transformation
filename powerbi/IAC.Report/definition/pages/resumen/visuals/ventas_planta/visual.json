@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "ventas_planta",
   "position": {
-    "x": 748,
-    "y": 516,
+    "x": 640,
+    "y": 490,
     "z": 0,
-    "height": 192,
-    "width": 240,
+    "height": 214,
+    "width": 300,
     "tabOrder": 0
   },
   "visual": {

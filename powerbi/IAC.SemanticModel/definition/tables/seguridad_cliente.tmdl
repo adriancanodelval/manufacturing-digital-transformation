@@ -1,0 +1,25 @@
+table seguridad_cliente
+	isHidden
+	lineageTag: af0db9da-2cab-5dd2-a9aa-c62b8a98261e
+
+	column usuario
+		dataType: string
+		lineageTag: 08dbb4bd-c851-58b7-aab1-8ea1e97d41cf
+		summarizeBy: none
+		sourceColumn: usuario
+
+	column cliente_id
+		dataType: string
+		lineageTag: 21e9adf9-5e83-53fd-882f-b370df342002
+		summarizeBy: none
+		sourceColumn: cliente_id
+
+	partition seguridad_cliente = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "seguridad_cliente.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"usuario", type text}, {"cliente_id", type text}}, "en-US")
+				in
+				    Tipos

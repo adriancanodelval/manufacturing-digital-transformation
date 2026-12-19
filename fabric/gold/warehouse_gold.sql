@@ -67,11 +67,21 @@ DROP TABLE IF EXISTS wh_gold.dbo.dim_cuenta;
 CREATE TABLE wh_gold.dbo.dim_cuenta AS
 -- Plan de cuentas. `signo` dice cómo se lee cada cuenta en el resultado:
 -- +1 en ingresos (suman) y -1 en gastos (restan).
+-- `orden_grupo` ordena los grupos como en una cuenta de resultados.
 SELECT
     c.cuenta,
     c.descripcion,
     c.grupo,
-    CASE WHEN c.grupo = 'Ingresos' THEN 1 ELSE -1 END AS signo
+    CASE WHEN c.grupo = 'Ingresos' THEN 1 ELSE -1 END AS signo,
+    CASE c.grupo
+        WHEN 'Ingresos'           THEN 1
+        WHEN 'Aprovisionamientos' THEN 2
+        WHEN 'Personal'           THEN 3
+        WHEN 'Otros gastos'       THEN 4
+        WHEN 'Amortización'       THEN 5
+        WHEN 'Financieros'        THEN 6
+        ELSE 9
+    END AS orden_grupo
 FROM lh_silver.dbo.cuentas AS c;
 
 DROP TABLE IF EXISTS wh_gold.dbo.dim_centro_coste;
@@ -85,12 +95,35 @@ SELECT
 FROM lh_silver.dbo.centros_coste AS cc
 LEFT JOIN lh_silver.dbo.plantas AS p ON p.planta_id = cc.planta_id;
 
+DROP TABLE IF EXISTS wh_gold.dbo.seguridad_cliente;
+CREATE TABLE wh_gold.dbo.seguridad_cliente AS
+-- Seguridad por filas: qué clientes ve cada usuario. Una fila por usuario y cliente.
+-- La usa el rol Comercial del modelo semántico, que filtra dim_cliente por el
+-- usuario conectado (USERPRINCIPALNAME). La mantiene el custodio del dato.
+SELECT
+    a.usuario,
+    a.cliente_id
+FROM lh_silver.dbo.asignacion_clientes AS a;
+
+DROP TABLE IF EXISTS wh_gold.dbo.seguridad_planta;
+CREATE TABLE wh_gold.dbo.seguridad_planta AS
+-- Seguridad por filas: qué plantas ve cada usuario. Una fila por usuario y planta.
+-- La usa el rol Planta del modelo semántico, que filtra dim_planta por el
+-- usuario conectado (USERPRINCIPALNAME). La mantiene el custodio del dato.
+SELECT
+    a.usuario,
+    a.planta_id
+FROM lh_silver.dbo.asignacion_plantas AS a;
+
 DROP TABLE IF EXISTS wh_gold.dbo.fact_ventas;
 CREATE TABLE wh_gold.dbo.fact_ventas AS
 -- Hecho de ventas. Una fila por línea de factura o abono.
 -- Los abonos llevan cantidad e importe en negativo.
 -- Cada línea enlaza con la versión del cliente y del artículo vigente
 -- en la fecha de la factura (join temporal de SCD2).
+-- coste_variable = parte variable del coste estándar (materia prima, mano de
+-- obra directa y energía) según el escandallo del artículo. Sirve para el
+-- margen de contribución. La amortización es el coste fijo que queda fuera.
 SELECT
     v.factura_id,
     v.linea,
@@ -104,8 +137,13 @@ SELECT
     v.descuento_pct,
     v.importe_neto,
     v.coste_estandar,
-    v.importe_neto - v.coste_estandar AS margen_bruto
+    v.importe_neto - v.coste_estandar AS margen_bruto,
+    v.coste_estandar * (e.materia_prima + e.mano_obra + e.energia)
+        / NULLIF(e.materia_prima + e.mano_obra + e.energia + e.amortizacion, 0) AS coste_variable
 FROM lh_silver.dbo.ventas AS v
+LEFT JOIN lh_silver.dbo.escandallos AS e
+       ON e.articulo_id = v.articulo_id
+      AND e.anio = YEAR(v.fecha_factura)
 INNER JOIN wh_gold.dbo.dim_cliente AS c
         ON c.cliente_id = v.cliente_id
        AND v.fecha_factura >= c.effective_from
@@ -190,6 +228,100 @@ SELECT
 FROM lh_silver.dbo.presupuesto AS p
 INNER JOIN meses AS m
         ON m.anio = p.anio AND m.mes = p.mes;
+
+DROP TABLE IF EXISTS wh_gold.dbo.fact_produccion;
+CREATE TABLE wh_gold.dbo.fact_produccion AS
+-- Hecho de producción y coste por pieza. Una fila por mes y artículo.
+-- Coste estándar = piezas buenas × escandallo del año, por componente.
+-- Coste real = coste contable de producción del mes (apuntes de los centros con
+-- planta), repartido entre artículos en proporción a su coste estándar, componente
+-- a componente. Así el coste real de todos los artículos suma lo mismo que la
+-- contabilidad. Las piezas rechazadas no tienen coste estándar: su coste queda
+-- dentro del real y aparece como desviación.
+-- Componentes: materia prima (600), mano de obra (640 y 642), energía (628) y
+-- amortización (681).
+-- El reparto se hace a nivel de empresa, no de planta: la contabilidad sintética
+-- imputa las compras de materia prima a partes iguales entre las dos plantas.
+WITH meses AS (
+    SELECT f.anio, f.mes, MIN(f.fecha) AS periodo
+    FROM wh_gold.dbo.dim_fecha AS f
+    GROUP BY f.anio, f.mes
+),
+prod AS (
+    SELECT
+        p.periodo,
+        p.planta_id,
+        p.articulo_id,
+        p.unidades_producidas,
+        p.unidades_rechazadas,
+        p.unidades_producidas - p.unidades_rechazadas                   AS unidades_buenas,
+        (p.unidades_producidas - p.unidades_rechazadas) * e.materia_prima AS estandar_materia_prima,
+        (p.unidades_producidas - p.unidades_rechazadas) * e.mano_obra     AS estandar_mano_obra,
+        (p.unidades_producidas - p.unidades_rechazadas) * e.energia       AS estandar_energia,
+        (p.unidades_producidas - p.unidades_rechazadas) * e.amortizacion  AS estandar_amortizacion
+    FROM lh_silver.dbo.produccion AS p
+    INNER JOIN lh_silver.dbo.escandallos AS e
+            ON e.articulo_id = p.articulo_id
+           AND e.anio = YEAR(p.periodo)
+),
+estandar_mes AS (
+    SELECT
+        periodo,
+        SUM(estandar_materia_prima) AS materia_prima,
+        SUM(estandar_mano_obra)     AS mano_obra,
+        SUM(estandar_energia)       AS energia,
+        SUM(estandar_amortizacion)  AS amortizacion
+    FROM prod
+    GROUP BY periodo
+),
+real_mes AS (
+    SELECT
+        m.periodo,
+        SUM(CASE WHEN a.cuenta = '600'          THEN a.importe_debe - a.importe_haber ELSE 0 END) AS materia_prima,
+        SUM(CASE WHEN a.cuenta IN ('640', '642') THEN a.importe_debe - a.importe_haber ELSE 0 END) AS mano_obra,
+        SUM(CASE WHEN a.cuenta = '628'          THEN a.importe_debe - a.importe_haber ELSE 0 END) AS energia,
+        SUM(CASE WHEN a.cuenta = '681'          THEN a.importe_debe - a.importe_haber ELSE 0 END) AS amortizacion
+    FROM lh_silver.dbo.asientos AS a
+    INNER JOIN meses AS m
+            ON m.anio = YEAR(a.fecha) AND m.mes = MONTH(a.fecha)
+    WHERE a.planta_id IS NOT NULL
+    GROUP BY m.periodo
+),
+repartido AS (
+    SELECT
+        p.*,
+        p.estandar_materia_prima * r.materia_prima / NULLIF(s.materia_prima, 0) AS real_materia_prima,
+        p.estandar_mano_obra     * r.mano_obra     / NULLIF(s.mano_obra, 0)     AS real_mano_obra,
+        p.estandar_energia       * r.energia       / NULLIF(s.energia, 0)       AS real_energia,
+        p.estandar_amortizacion  * r.amortizacion  / NULLIF(s.amortizacion, 0)  AS real_amortizacion
+    FROM prod AS p
+    INNER JOIN estandar_mes AS s ON s.periodo = p.periodo
+    INNER JOIN real_mes     AS r ON r.periodo = p.periodo
+)
+SELECT
+    YEAR(x.periodo)  AS anio,
+    MONTH(x.periodo) AS mes,
+    x.periodo,
+    x.planta_id,
+    a.articulo_sk,
+    x.unidades_producidas,
+    x.unidades_rechazadas,
+    x.unidades_buenas,
+    x.estandar_materia_prima,
+    x.estandar_mano_obra,
+    x.estandar_energia,
+    x.estandar_amortizacion,
+    x.estandar_materia_prima + x.estandar_mano_obra + x.estandar_energia + x.estandar_amortizacion AS coste_estandar,
+    x.real_materia_prima,
+    x.real_mano_obra,
+    x.real_energia,
+    x.real_amortizacion,
+    x.real_materia_prima + x.real_mano_obra + x.real_energia + x.real_amortizacion AS coste_real
+FROM repartido AS x
+INNER JOIN wh_gold.dbo.dim_articulo AS a
+        ON a.articulo_id = x.articulo_id
+       AND x.periodo >= a.effective_from
+       AND x.periodo <= a.effective_to;
 
 DROP TABLE IF EXISTS wh_gold.dbo.agg_margen_cliente_anio;
 CREATE TABLE wh_gold.dbo.agg_margen_cliente_anio AS
@@ -294,4 +426,3 @@ SELECT
     o.filas_afectadas * 100.0 / NULLIF(o.filas_revisadas, 0) AS pct_afectado
 FROM ordenado AS o
 WHERE o._orden = 1;
-

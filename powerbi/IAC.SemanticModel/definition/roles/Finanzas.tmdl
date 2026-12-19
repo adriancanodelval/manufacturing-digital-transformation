@@ -1,0 +1,4 @@
+role Finanzas
+	modelPermission: read
+
+	annotation PBI_Id = dbbdccbe49d75954b7f072e257335cd3

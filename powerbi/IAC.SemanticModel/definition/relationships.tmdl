@@ -62,3 +62,15 @@ relationship fd1e17b9-2193-59bf-b822-075b06f5001b
 relationship 6f177538-1675-5388-9cb4-f629f3ca7cc2
 	fromColumn: fact_presupuesto.centro_coste_id
 	toColumn: dim_centro_coste.centro_coste_id
+
+relationship 0a5642f4-ea75-5a43-86a9-e5c4c2efeed3
+	fromColumn: fact_produccion.periodo
+	toColumn: dim_fecha.fecha
+
+relationship a5332570-23b4-52ed-9207-4e1a85625644
+	fromColumn: fact_produccion.articulo_sk
+	toColumn: dim_articulo.articulo_sk
+
+relationship bb065c79-0dde-5275-947f-1008a6d0fad1
+	fromColumn: fact_produccion.planta_id
+	toColumn: dim_planta.planta_id
