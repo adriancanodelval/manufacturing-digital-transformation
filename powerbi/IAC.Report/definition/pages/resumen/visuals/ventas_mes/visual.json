@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "ventas_mes",
   "position": {
-    "x": 216,
-    "y": 308,
+    "x": 24,
+    "y": 260,
     "z": 0,
-    "height": 196,
-    "width": 624,
+    "height": 214,
+    "width": 729,
     "tabOrder": 0
   },
   "visual": {

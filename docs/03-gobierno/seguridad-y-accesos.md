@@ -59,7 +59,7 @@ L = lectura. LR = lectura con filtro por filas. — = sin acceso.
 
 Se implementa con una tabla de seguridad que relaciona cada usuario con sus clientes o plantas, y un rol en el modelo semántico que filtra por el usuario conectado.
 
-Ejemplo de filtro del rol de planta sobre la tabla `dim_planta`. **No está probado**, queda para cuando haya un modelo semántico real:
+Implementado en el modelo semántico con los roles `Comercial` y `Planta` y las tablas `seguridad_cliente` y `seguridad_planta` de gold. Detalle y pruebas en el [modelo semántico](../04-modelo-semantico/modelo-semantico.md#5-seguridad). Filtro del rol de planta sobre la tabla `dim_planta`:
 
 ```dax
 dim_planta[planta_id]

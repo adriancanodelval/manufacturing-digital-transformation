@@ -25,26 +25,37 @@ from informe_iac import escribe_informe
 
 TABLAS = ["dim_fecha", "dim_cliente", "dim_articulo", "dim_planta", "dim_cuenta",
           "dim_centro_coste", "fact_ventas", "fact_pedidos", "fact_contabilidad",
-          "fact_presupuesto", "fact_calidad_dato"]
+          "fact_presupuesto", "fact_produccion", "fact_calidad_dato",
+          "seguridad_cliente", "seguridad_planta"]
+# Tablas que solo usan los roles de seguridad: no se enseñan en el informe.
+TABLAS_OCULTAS = {"seguridad_cliente", "seguridad_planta"}
 
 # Columnas que siempre son texto, aunque parezcan números (700, CC01...).
 TEXTO = {"cuenta", "centro_coste_id", "planta_id", "cliente_id", "articulo_id",
-         "pedido_id", "factura_id", "cliente_sk", "articulo_sk", "lote", "fecha_lote"}
+         "pedido_id", "factura_id", "cliente_sk", "articulo_sk", "lote", "fecha_lote",
+         "usuario"}
 ENTERAS = {"anio", "mes", "trimestre", "semana_iso", "dia_semana", "es_laborable",
            "linea", "cantidad", "es_exportacion", "is_current", "signo",
-           "condiciones_pago_dias", "es_postventa"}
+           "condiciones_pago_dias", "es_postventa", "unidades_producidas",
+           "unidades_rechazadas", "unidades_buenas", "orden_grupo"}
 # Columnas que no se enseñan: claves técnicas e importes que se usan vía medidas.
 OCULTAS = {
     "dim_cliente": {"cliente_sk", "effective_from", "effective_to", "is_current"},
     "dim_articulo": {"articulo_sk", "effective_from", "effective_to", "is_current"},
     "fact_ventas": {"cliente_sk", "articulo_sk", "importe_neto", "coste_estandar",
-                    "margen_bruto", "precio_unitario", "descuento_pct", "cantidad"},
+                    "margen_bruto", "precio_unitario", "descuento_pct", "cantidad",
+                    "coste_variable"},
     "fact_pedidos": {"cliente_sk", "articulo_sk", "importe_bruto", "importe_neto_estimado",
                      "precio_unitario", "descuento_pct", "cantidad"},
     "fact_contabilidad": {"periodo", "importe_debe", "importe_haber", "importe_resultado",
                           "anio", "mes", "fecha"},
     "fact_presupuesto": {"periodo", "importe_presupuesto", "anio", "mes"},
     "fact_calidad_dato": {"lote", "filas_revisadas", "filas_afectadas", "pct_afectado"},
+    "fact_produccion": {"anio", "mes", "periodo", "articulo_sk", "unidades_producidas",
+                        "unidades_rechazadas", "unidades_buenas", "estandar_materia_prima",
+                        "estandar_mano_obra", "estandar_energia", "estandar_amortizacion",
+                        "coste_estandar", "real_materia_prima", "real_mano_obra", "real_energia",
+                        "real_amortizacion", "coste_real"},
 }
 
 
@@ -75,6 +86,8 @@ def tabla_tmdl(nombre: str, df: pd.DataFrame) -> str:
     cols = {c: tipo(nombre, c, df[c]) for c in df.columns}
     ocultas = OCULTAS.get(nombre, set())
     out = [f"table {nombre}"]
+    if nombre in TABLAS_OCULTAS:
+        out.append("\tisHidden")
     if nombre == "dim_fecha":
         out.append("\tdataCategory: Time")
     out.append(f"\tlineageTag: {uid('tabla/' + nombre)}\n")
@@ -89,6 +102,10 @@ def tabla_tmdl(nombre: str, df: pd.DataFrame) -> str:
             out.append("\t\tisKey")
         if nombre == "dim_fecha" and c == "nombre_mes":
             out.append("\t\tsortByColumn: mes")
+        if nombre == "dim_cuenta" and c == "grupo":
+            out.append("\t\tsortByColumn: orden_grupo")
+        if nombre == "dim_cuenta" and c == "orden_grupo":
+            out.append("\t\tisHidden")
         out.append(f"\t\tlineageTag: {uid(f'col/{nombre}/{c}')}")
         out.append("\t\tsummarizeBy: none")
         out.append(f"\t\tsourceColumn: {c}\n")
@@ -123,7 +140,8 @@ MEDIDAS = [
     ("Ventas netas año anterior",
      "CALCULATE ( [Ventas netas], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )", "#,0", "Tiempo"),
     ("Variación ventas %",
-     "DIVIDE ( [Ventas netas] - [Ventas netas año anterior], [Ventas netas año anterior] )",
+     "IF ( HASONEVALUE ( dim_fecha[anio] ),\n"
+     "\t\t\t\tDIVIDE ( [Ventas netas] - [Ventas netas año anterior], [Ventas netas año anterior] ) )",
      "0.0%", "Tiempo"),
     ("Entrada de pedidos", "SUM ( fact_pedidos[importe_neto_estimado] )", "#,0", "Pedidos"),
     ("Book-to-bill", "DIVIDE ( [Entrada de pedidos], [Ventas netas] )", "0.00", "Pedidos"),
@@ -146,15 +164,15 @@ MEDIDAS = [
      "#,0", "Finanzas"),
     ("EBITDA presupuesto", "[Ingresos presupuesto] - [Gastos operativos presupuesto]", "#,0", "Finanzas"),
     ("Desviación EBITDA", "[EBITDA real] - [EBITDA presupuesto]", "#,0", "Finanzas"),
-    ("Desviación EBITDA %", "DIVIDE ( [Desviación EBITDA], [EBITDA presupuesto] )", "0.0%", "Finanzas"),
+    ("Desviación EBITDA %", "DIVIDE ( [Desviación EBITDA], ABS ( [EBITDA presupuesto] ) )", "0.0%", "Finanzas"),
     ("Desviación favorable",
-     "SUMX (\n\t\t\t\tVALUES ( dim_cuenta[cuenta] ),\n\t\t\t\tVAR signo = MAX ( dim_cuenta[signo] )\n"
+     "SUMX (\n\t\t\t\tVALUES ( dim_cuenta[cuenta] ),\n\t\t\t\tVAR signo = CALCULATE ( MAX ( dim_cuenta[signo] ) )\n"
      "\t\t\t\tVAR real  = signo * CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) )\n"
      "\t\t\t\tVAR ppto  = CALCULATE ( SUM ( fact_presupuesto[importe_presupuesto] ) )\n"
      "\t\t\t\tRETURN signo * ( real - ppto )\n\t\t\t)", "#,0", "Finanzas"),
     ("Importe real",
      "IF (\n\t\t\t\tISINSCOPE ( dim_cuenta[grupo] ),\n\t\t\t\tSUMX (\n\t\t\t\t\tVALUES ( dim_cuenta[cuenta] ),\n"
-     "\t\t\t\t\tMAX ( dim_cuenta[signo] ) * CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) )\n\t\t\t\t)\n\t\t\t)",
+     "\t\t\t\t\tCALCULATE ( MAX ( dim_cuenta[signo] ) * SUM ( fact_contabilidad[importe_resultado] ) )\n\t\t\t\t)\n\t\t\t)",
      "#,0", "Finanzas"),
     ("Importe presupuesto",
      "IF ( ISINSCOPE ( dim_cuenta[grupo] ), SUM ( fact_presupuesto[importe_presupuesto] ) )", "#,0", "Finanzas"),
@@ -166,7 +184,130 @@ MEDIDAS = [
      'CALCULATE (\n\t\t\t\tSUM ( fact_calidad_dato[filas_afectadas] ),\n\t\t\t\tCONTAINSSTRING ( fact_calidad_dato[accion], "cuarentena" )\n\t\t\t)',
      "#,0", "Calidad del dato"),
     ("Diferencia contabilidad - ventas", "[Ingresos real] - [Ventas netas]", "#,0.00", "Control"),
+    # Margen de contribución: ventas menos el coste variable del escandallo.
+    ("Coste variable", "SUM ( fact_ventas[coste_variable] )", "#,0", "Ventas"),
+    ("Margen de contribución", "[Ventas netas] - [Coste variable]", "#,0", "Ventas"),
+    ("Margen de contribución %", "DIVIDE ( [Margen de contribución], [Ventas netas] )", "0.0%", "Ventas"),
+    # Producción y coste por pieza.
+    ("Unidades producidas", "SUM ( fact_produccion[unidades_producidas] )", "#,0", "Costes"),
+    ("Unidades rechazadas", "SUM ( fact_produccion[unidades_rechazadas] )", "#,0", "Costes"),
+    ("Unidades buenas", "SUM ( fact_produccion[unidades_buenas] )", "#,0", "Costes"),
+    ("Tasa de rechazo %", "DIVIDE ( [Unidades rechazadas], [Unidades producidas] )", "0.00%", "Costes"),
+    ("Coste estándar producción", "SUM ( fact_produccion[coste_estandar] )", "#,0", "Costes"),
+    ("Coste real producción", "SUM ( fact_produccion[coste_real] )", "#,0", "Costes"),
+    ("Coste real materia prima", "SUM ( fact_produccion[real_materia_prima] )", "#,0", "Costes"),
+    ("Coste real mano de obra", "SUM ( fact_produccion[real_mano_obra] )", "#,0", "Costes"),
+    ("Coste real energía", "SUM ( fact_produccion[real_energia] )", "#,0", "Costes"),
+    ("Coste real amortización", "SUM ( fact_produccion[real_amortizacion] )", "#,0", "Costes"),
+    ("Coste por pieza estándar", "DIVIDE ( [Coste estándar producción], [Unidades buenas] )", "#,0.00", "Costes"),
+    ("Coste por pieza real", "DIVIDE ( [Coste real producción], [Unidades buenas] )", "#,0.00", "Costes"),
+    ("Desviación coste producción", "[Coste real producción] - [Coste estándar producción]", "#,0", "Costes"),
+    ("Desviación coste %",
+     "DIVIDE ( [Desviación coste producción], [Coste estándar producción] )", "0.0%", "Costes"),
+    # Conciliación: el coste real repartido debe sumar lo mismo que la contabilidad.
+    ("Coste producción contabilidad",
+     '-CALCULATE (\n\t\t\t\tSUM ( fact_contabilidad[importe_resultado] ),\n'
+     '\t\t\t\tdim_cuenta[cuenta] IN { "600", "640", "642", "628", "681" },\n'
+     '\t\t\t\tLEN ( fact_contabilidad[planta_id] ) > 0\n\t\t\t)', "#,0", "Control"),
+    ("Diferencia coste producción - contabilidad",
+     "[Coste real producción] - [Coste producción contabilidad]", "#,0.00", "Control"),
 ]
+
+# Comparación con el año anterior: (medida, forma). "pct" = variación en %,
+# "pp" = diferencia en puntos porcentuales (para medidas que ya son un %).
+COMPARATIVAS = [
+    ("Ventas netas", "pct"), ("EBITDA real", "pct"), ("Ingresos real", "pct"),
+    ("Entrada de pedidos", "pct"), ("Unidades producidas", "pct"),
+    ("Margen bruto %", "pp"), ("EBITDA % real", "pp"), ("Peso exportación", "pp"),
+    ("Margen de contribución %", "pp"), ("Tasa de rechazo %", "pp"),
+]
+
+
+# El año anterior cuenta si tuvo ventas. Diciembre de 2023 solo tiene pedidos
+# sueltos: compararlo con 2024 daría variaciones sin sentido.
+# Además solo se compara dentro de un año: sin filtro de año, SAMEPERIODLASTYEAR
+# compararía tres años con otros tres.
+HAY_ANIO_ANTERIOR = "HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] )"
+
+
+def medidas_comparativas() -> list[tuple[str, str, str, str]]:
+    """Por cada medida: valor del año anterior, variación y texto para la tarjeta.
+
+    El texto solo compara cuando hay un año elegido. Así una tarjeta sin filtro
+    de año no compara tres años con otros tres.
+    """
+    out = []
+    for m, forma in COMPARATIVAS:
+        base = m.removesuffix(" %")
+        if not base.startswith("EBITDA"):
+            base = base[0].lower() + base[1:]
+        anterior, var = f"{m} año anterior", f"Variación {base} {'%' if forma == 'pct' else 'pp'}"
+        if m == "Ventas netas":
+            var = "Variación ventas %"  # ya existía con este nombre
+        else:
+            fmt_ant = next(f for n, _, f, _ in MEDIDAS if n == m)
+            out.append((anterior, f"CALCULATE ( [{m}], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )",
+                        fmt_ant, "Tiempo"))
+            if forma == "pct":
+                out.append((var, f"IF ( {HAY_ANIO_ANTERIOR}, DIVIDE ( [{m}] - [{anterior}], ABS ( [{anterior}] ) ) )",
+                            "0.0%", "Tiempo"))
+            else:
+                out.append((var, f"IF ( {HAY_ANIO_ANTERIOR} && NOT ISBLANK ( [{anterior}] ), ( [{m}] - [{anterior}] ) * 100 )",
+                            "0.0", "Tiempo"))
+        formato = '"+0.0%;-0.0%;0.0%"' if forma == "pct" else '"+0.0;-0.0;0.0"'
+        if m == "Tasa de rechazo %":  # tasas pequeñas: dos decimales
+            formato = '"+0.00;-0.00;0.00"'
+        sufijo = '" frente al año anterior"' if forma == "pct" else '" pp frente al año anterior"'
+        out.append((f"{m} vs año anterior",
+                    "SWITCH (\n\t\t\t\tTRUE (),\n"
+                    '\t\t\t\tNOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",\n'
+                    f'\t\t\t\tISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [{anterior}] ), "Sin datos del año anterior",\n'
+                    f"\t\t\t\tFORMAT ( [{var}], {formato} ) & {sufijo}\n\t\t\t)",
+                    "", "Tiempo"))
+    return out
+
+
+MEDIDAS += medidas_comparativas()
+
+# Seguridad por filas. Ver docs/03-gobierno/seguridad-y-accesos.md.
+# Dirección y Finanzas no llevan filtro. Los grupos de Entra se asignan a cada
+# rol en el servicio de Power BI, no en estos ficheros.
+FILTRO_CLIENTE = ("dim_cliente[cliente_id] IN CALCULATETABLE ( VALUES ( seguridad_cliente[cliente_id] ), "
+                  "seguridad_cliente[usuario] = USERPRINCIPALNAME () )")
+FILTRO_PLANTA = ("dim_planta[planta_id] IN CALCULATETABLE ( VALUES ( seguridad_planta[planta_id] ), "
+                 "seguridad_planta[usuario] = USERPRINCIPALNAME () )")
+ROLES = {
+    "Direccion": {},
+    "Finanzas": {},
+    # Comercial: solo sus clientes; sin contabilidad, presupuesto ni producción.
+    "Comercial": {
+        "dim_cliente": FILTRO_CLIENTE,
+        "seguridad_cliente": "seguridad_cliente[usuario] = USERPRINCIPALNAME ()",
+        "seguridad_planta": "FALSE ()",
+        "fact_contabilidad": "FALSE ()",
+        "fact_presupuesto": "FALSE ()",
+        "fact_produccion": "FALSE ()",
+    },
+    # Planta: solo su planta y solo producción; sin clientes, ventas ni finanzas.
+    "Planta": {
+        "dim_planta": FILTRO_PLANTA,
+        "seguridad_planta": "seguridad_planta[usuario] = USERPRINCIPALNAME ()",
+        "seguridad_cliente": "FALSE ()",
+        "dim_cliente": "FALSE ()",
+        "fact_ventas": "FALSE ()",
+        "fact_pedidos": "FALSE ()",
+        "fact_contabilidad": "FALSE ()",
+        "fact_presupuesto": "FALSE ()",
+    },
+}
+
+
+def rol_tmdl(nombre: str, filtros: dict[str, str]) -> str:
+    out = [f"role {nombre}", "\tmodelPermission: read\n"]
+    for tabla, expr in filtros.items():
+        out.append(f"\ttablePermission {tabla} = {expr}\n")
+    out.append(f"\tannotation PBI_Id = {uid('rol/' + nombre).replace('-', '')}\n")
+    return "\n".join(out)
 
 
 def tabla_medidas() -> str:
@@ -174,7 +315,8 @@ def tabla_medidas() -> str:
     for nombre, dax, fmt, carpeta in MEDIDAS:
         out.append(f"\tmeasure '{nombre}' =")
         out.append(f"\t\t\t{dax}")
-        out.append(f"\t\tformatString: {fmt}")
+        if fmt:
+            out.append(f"\t\tformatString: {fmt}")
         out.append(f"\t\tdisplayFolder: {carpeta}")
         out.append(f"\t\tlineageTag: {uid('medida/' + nombre)}\n")
     out += ["\tcolumn Columna",
@@ -210,6 +352,9 @@ RELACIONES = [
     ("fact_presupuesto.periodo", "dim_fecha.fecha", True),
     ("fact_presupuesto.cuenta", "dim_cuenta.cuenta", True),
     ("fact_presupuesto.centro_coste_id", "dim_centro_coste.centro_coste_id", True),
+    ("fact_produccion.periodo", "dim_fecha.fecha", True),
+    ("fact_produccion.articulo_sk", "dim_articulo.articulo_sk", True),
+    ("fact_produccion.planta_id", "dim_planta.planta_id", True),
 ]
 
 
@@ -273,6 +418,7 @@ def main() -> None:
             "model Model\n\tculture: es-ES\n\tdefaultPowerBIDataSourceVersion: powerBI_V3\n"
             "\tdiscourageImplicitMeasures\n\tannotation __PBI_TimeIntelligenceEnabled = 0\n\n"
             + "".join(f"ref table {t}\n" for t in [*TABLAS, "_Medidas"])
+            + "".join(f"ref role {r}\n" for r in ROLES)
             + "\nref expression RutaDatos\n")
     escribe(modelo / "definition" / "expressions.tmdl",
             f'expression RutaDatos = "{ruta_m}" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]\n'
@@ -282,6 +428,8 @@ def main() -> None:
         escribe(modelo / "definition" / "tables" / f"{t}.tmdl", tabla_tmdl(t, df))
     escribe(modelo / "definition" / "tables" / "_Medidas.tmdl", tabla_medidas())
     escribe(modelo / "definition" / "relationships.tmdl", relaciones_tmdl())
+    for nombre, filtros in ROLES.items():
+        escribe(modelo / "definition" / "roles" / f"{nombre}.tmdl", rol_tmdl(nombre, filtros))
 
     escribe_informe(informe)
     print("Proyecto escrito en", raiz)

@@ -48,4 +48,6 @@ TABLAS_FASE1 = ["dim_cliente", "dim_articulo", "dim_planta", "dim_fecha", "venta
 # Tablas de la fase 2: pedidos, contabilidad y presupuesto.
 TABLAS_FASE2 = ["pedidos", "dim_cuenta", "dim_centro_coste",
                 "asientos_contables", "presupuesto"]
-TABLAS_BRONZE = TABLAS_FASE1 + TABLAS_FASE2
+# Costes y seguridad: escandallos, producción y tablas de acceso por filas.
+TABLAS_COSTES = ["escandallos", "produccion", "asignacion_clientes", "asignacion_plantas"]
+TABLAS_BRONZE = TABLAS_FASE1 + TABLAS_FASE2 + TABLAS_COSTES
