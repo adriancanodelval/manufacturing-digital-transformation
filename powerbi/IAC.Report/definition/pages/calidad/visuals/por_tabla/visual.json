@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "por_tabla",
   "position": {
-    "x": 216,
-    "y": 212,
+    "x": 24,
+    "y": 260,
     "z": 0,
-    "height": 496,
-    "width": 400,
+    "height": 444,
+    "width": 405,
     "tabOrder": 0
   },
   "visual": {

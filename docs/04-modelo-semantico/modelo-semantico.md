@@ -2,7 +2,7 @@
 
 Empresa: Industrial Automotive Components, S.A. (IAC). Parte de las tablas gold descritas en [fabric/README](../../fabric/README.md). Las definiciones de los KPIs vienen del [glosario](../03-gobierno/glosario-kpis.md) y los permisos de [seguridad y accesos](../03-gobierno/seguridad-y-accesos.md).
 
-> **Estado.** El modelo está generado como proyecto de Power BI en [`powerbi/`](../../powerbi/LEEME.md) y se ha abierto en Desktop. Verificadas con datos: ventas, margen bruto %, EBITDA %, book-to-bill, desviación del EBITDA y la conciliación contabilidad-ventas. **Sin probar con datos:** las medidas `Importe real`, `Importe presupuesto` y las de calidad del dato. **No implementados:** los roles de seguridad. El informe está descrito en [dashboard](dashboard.md).
+> **Estado.** El modelo está generado como proyecto de Power BI en [`powerbi/`](../../powerbi/LEEME.md) y se ha probado en Power BI Desktop. Todas las medidas del apartado 6 se han comparado, con consultas DAX contra el modelo cargado, con un cálculo independiente en pandas sobre los mismos CSV, y coinciden. Los roles `Comercial` y `Planta` están implementados y probados con usuarios que no tienen asignación. Falta probarlos con usuarios reales de Entra en el servicio. El informe está descrito en [dashboard](dashboard.md).
 
 ## 1. Qué es y para qué sirve
 
@@ -14,6 +14,7 @@ Este modelo cubre dos dominios que se cruzan en una sola vista:
 |---|---|
 | Comercial | ¿Cuánto vendemos, a quién, con qué margen y cómo evolucionan los pedidos? |
 | Finanzas | ¿Cuál es el EBITDA, y cómo se desvía de lo presupuestado? |
+| Costes | ¿Cuánto cuesta cada pieza, cuánto se rechaza y cuál es el margen de contribución? |
 
 ## 2. Decisiones de diseño
 
@@ -46,6 +47,9 @@ erDiagram
     dim_cuenta ||--o{ fact_presupuesto : cuenta
     dim_centro_coste ||--o{ fact_contabilidad : centro_coste_id
     dim_centro_coste ||--o{ fact_presupuesto : centro_coste_id
+    dim_fecha ||--o{ fact_produccion : periodo
+    dim_articulo ||--o{ fact_produccion : articulo_sk
+    dim_planta ||--o{ fact_produccion : planta_id
 ```
 
 | Desde (muchos) | Hacia (uno) | Columna | Estado |
@@ -66,10 +70,15 @@ erDiagram
 | `fact_presupuesto` | `dim_fecha` | `periodo` → `fecha` | Activa |
 | `fact_presupuesto` | `dim_cuenta` | `cuenta` | Activa |
 | `fact_presupuesto` | `dim_centro_coste` | `centro_coste_id` | Activa |
+| `fact_produccion` | `dim_fecha` | `periodo` → `fecha` | Activa |
+| `fact_produccion` | `dim_articulo` | `articulo_sk` | Activa. Versión vigente en el mes |
+| `fact_produccion` | `dim_planta` | `planta_id` | Activa |
 
 Reglas: todas las relaciones son de **uno a muchos** con filtro en **un solo sentido** (de la dimensión al hecho). `dim_fecha` se marca como **tabla de fechas** por la columna `fecha`.
 
-`fact_calidad_dato` (resultado de las reglas de calidad de silver: lote, tabla, regla, acción, filas revisadas y afectadas) **no tiene relaciones**. Es una tabla independiente para la página *Calidad del dato*. El modelo tiene **12 tablas** más la de medidas.
+`fact_calidad_dato` (resultado de las reglas de calidad de silver: lote, tabla, regla, acción, filas revisadas y afectadas) **no tiene relaciones**. Es una tabla independiente para la página *Calidad del dato*. Tampoco las tienen `seguridad_cliente` y `seguridad_planta`: están ocultas y solo las leen los roles. El modelo tiene **15 tablas** más la de medidas.
+
+`dim_cuenta[grupo]` se ordena por `orden_grupo`, para que la cuenta de resultados salga en su orden: ingresos, aprovisionamientos, personal, otros gastos, amortización y financieros.
 
 Dos consecuencias que conviene conocer:
 
@@ -107,7 +116,15 @@ SUMX (
 )
 
 Concentración top 10 = DIVIDE ( [Ventas top 10 clientes], [Ventas netas] )
+
+Coste variable = SUM ( fact_ventas[coste_variable] )
+
+Margen de contribución = [Ventas netas] - [Coste variable]
+
+Margen de contribución % = DIVIDE ( [Margen de contribución], [Ventas netas] )
 ```
+
+`coste_variable` es la parte del coste estándar que es materia prima, mano de obra directa y energía, según el escandallo. Ver [fabric/README](../../fabric/README.md).
 
 ### Tiempo (carpeta *Tiempo*)
 
@@ -118,8 +135,29 @@ Ventas netas año anterior =
 CALCULATE ( [Ventas netas], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
 
 Variación ventas % =
-DIVIDE ( [Ventas netas] - [Ventas netas año anterior], [Ventas netas año anterior] )
+IF ( HASONEVALUE ( dim_fecha[anio] ),
+    DIVIDE ( [Ventas netas] - [Ventas netas año anterior], [Ventas netas año anterior] ) )
 ```
+
+Sin un año elegido, `SAMEPERIODLASTYEAR` compararía tres años con otros tres y daría variaciones del 50 %. Por eso la variación solo se calcula dentro de un año.
+
+**Comparación con el año anterior en las tarjetas.** Para ventas, ingresos, EBITDA, entrada de pedidos y unidades producidas hay tres medidas: `<medida> año anterior`, `Variación <medida> %` y un texto `<medida> vs año anterior`. Para las que ya son un porcentaje (margen bruto, EBITDA %, peso de exportación, margen de contribución, tasa de rechazo) la variación va en puntos porcentuales (`pp`). Por ejemplo:
+
+```dax
+EBITDA real año anterior = CALCULATE ( [EBITDA real], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+
+Variación EBITDA real % =
+IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ),
+    DIVIDE ( [EBITDA real] - [EBITDA real año anterior], ABS ( [EBITDA real año anterior] ) ) )
+
+EBITDA real vs año anterior =
+SWITCH ( TRUE (),
+    NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+    ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [EBITDA real año anterior] ), "Sin datos del año anterior",
+    FORMAT ( [Variación EBITDA real %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior" )
+```
+
+Se compara solo si el año anterior tuvo ventas. Diciembre de 2023 solo tiene pedidos sueltos: sin esta condición, la entrada de pedidos de 2024 saldría un 1.343 % por encima del año anterior.
 
 ### Pedidos (carpeta *Pedidos*)
 
@@ -166,12 +204,12 @@ EBITDA presupuesto = [Ingresos presupuesto] - [Gastos operativos presupuesto]
 
 Desviación EBITDA = [EBITDA real] - [EBITDA presupuesto]
 
-Desviación EBITDA % = DIVIDE ( [Desviación EBITDA], [EBITDA presupuesto] )
+Desviación EBITDA % = DIVIDE ( [Desviación EBITDA], ABS ( [EBITDA presupuesto] ) )
 
 Desviación favorable =
 SUMX (
     VALUES ( dim_cuenta[cuenta] ),
-    VAR signo = MAX ( dim_cuenta[signo] )
+    VAR signo = CALCULATE ( MAX ( dim_cuenta[signo] ) )
     VAR real  = signo * CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) )
     VAR ppto  = CALCULATE ( SUM ( fact_presupuesto[importe_presupuesto] ) )
     RETURN signo * ( real - ppto )
@@ -180,6 +218,11 @@ SUMX (
 
 `Desviación favorable` es positiva si el resultado es mejor que lo previsto: más ingreso o menos gasto. Es la misma convención que `agg_real_vs_presupuesto` en gold.
 
+Dos correcciones hechas al probar con datos:
+
+- El signo de cada cuenta se lee con `CALCULATE ( MAX ( dim_cuenta[signo] ) )`. Sin `CALCULATE`, dentro de `SUMX` el `MAX` mira todas las cuentas a la vez: en la fila de total, todos los gastos se leían con signo +1 y la desviación de 2025 salía −114 M€ en lugar de −0,43 M€.
+- `Desviación EBITDA %` divide por el valor absoluto del presupuesto. En un centro de coste sin ingresos el EBITDA es negativo, y una desviación favorable salía con signo negativo.
+
 ### Importes por cuenta (carpeta *Finanzas*)
 
 Para la cuenta de resultados en matriz, con una fila por grupo y cuenta:
@@ -187,11 +230,28 @@ Para la cuenta de resultados en matriz, con una fila por grupo y cuenta:
 ```dax
 Importe real = IF ( ISINSCOPE ( dim_cuenta[grupo] ),
     SUMX ( VALUES ( dim_cuenta[cuenta] ),
-        MAX ( dim_cuenta[signo] ) * CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) ) ) )
+        CALCULATE ( MAX ( dim_cuenta[signo] ) * SUM ( fact_contabilidad[importe_resultado] ) ) ) )
 Importe presupuesto = IF ( ISINSCOPE ( dim_cuenta[grupo] ), SUM ( fact_presupuesto[importe_presupuesto] ) )
 ```
 
 Devuelven vacío en los totales para no mezclar ingresos y gastos en una sola suma.
+
+### Costes y producción (carpeta *Costes*)
+
+```dax
+Unidades producidas = SUM ( fact_produccion[unidades_producidas] )
+Unidades buenas = SUM ( fact_produccion[unidades_buenas] )
+Tasa de rechazo % = DIVIDE ( [Unidades rechazadas], [Unidades producidas] )
+Coste estándar producción = SUM ( fact_produccion[coste_estandar] )
+Coste real producción = SUM ( fact_produccion[coste_real] )
+Coste por pieza estándar = DIVIDE ( [Coste estándar producción], [Unidades buenas] )
+Coste por pieza real = DIVIDE ( [Coste real producción], [Unidades buenas] )
+Desviación coste % = DIVIDE ( [Coste real producción] - [Coste estándar producción], [Coste estándar producción] )
+```
+
+Además, `Coste real materia prima`, `mano de obra`, `energía` y `amortización` para ver el coste por componente.
+
+El coste por pieza mezcla piezas muy distintas (un eje frente a un soporte). Solo tiene sentido por familia o artículo. A nivel de empresa sirve para ver la tendencia.
 
 ### Calidad del dato (carpeta *Calidad del dato*)
 
@@ -212,15 +272,29 @@ Diferencia contabilidad - ventas = [Ingresos real] - [Ventas netas]
 
 Debe valer **0** en cada mes. Es la conciliación entre el ERP de ventas y la contabilidad. Si no es cero, algo falló en la carga.
 
+```dax
+Coste producción contabilidad =
+-CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ),
+    dim_cuenta[cuenta] IN { "600", "640", "642", "628", "681" },
+    LEN ( fact_contabilidad[planta_id] ) > 0 )
+
+Diferencia coste producción - contabilidad = [Coste real producción] - [Coste producción contabilidad]
+```
+
+También debe valer 0 cada mes: el coste real repartido entre artículos suma lo mismo que la contabilidad.
+
 ## 5. Seguridad
 
-Sigue la [matriz de accesos](../03-gobierno/seguridad-y-accesos.md). Se definen tres roles en el modelo, además del acceso total de dirección y finanzas.
+Sigue la [matriz de accesos](../03-gobierno/seguridad-y-accesos.md). Hay cuatro roles en el modelo (`powerbi/IAC.SemanticModel/definition/roles/`).
 
 | Rol | Grupo Entra | Filtro de filas |
 |---|---|---|
-| `Comercial` | `GD_Comercial` | `dim_cliente` filtrada por la tabla `seguridad_cliente`. `fact_contabilidad` y `fact_presupuesto` con `FALSE()` |
-| `Planta` | `GD_Plantas` | `dim_planta` filtrada por la tabla `seguridad_planta`. `fact_contabilidad` y `fact_presupuesto` con `FALSE()` |
-| `Finanzas` y `Direccion` | `GD_Finanzas`, `GD_Direccion` | Sin filtro |
+| `Comercial` | `GD_Comercial` | `dim_cliente` filtrada por `seguridad_cliente`. Sin contabilidad, presupuesto ni producción (`FALSE()`). Solo ve sus filas de `seguridad_cliente` |
+| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Sin clientes, ventas, pedidos, contabilidad ni presupuesto. Ve la producción de su planta |
+| `Finanzas` | `GD_Finanzas` | Sin filtro |
+| `Direccion` | `GD_Direccion` | Sin filtro |
+
+Los grupos de Entra se asignan a cada rol en el servicio de Power BI, no en los ficheros del proyecto.
 
 Filtro del rol `Planta` en `dim_planta`:
 
@@ -242,9 +316,19 @@ dim_cliente[cliente_id]
     )
 ```
 
+**Cómo se ha probado.** En Desktop, con el motor local:
+
+- Con el rol `Comercial` y un usuario sin asignación: no ve clientes, ventas, EBITDA ni producción.
+- Con el rol `Planta` y un usuario sin asignación: no ve plantas ni datos.
+- El filtro, simulado para `comercial01@iac.example`, deja sus 10 clientes (57,0 M€ en los tres años), y para `jefe.logrono@iac.example` solo la producción de Logroño.
+
+Para probarlo a mano: *Modelado → Ver como*, marcar *Otro usuario* con `comercial01@iac.example` y el rol `Comercial`.
+
+Las tablas de seguridad vienen de `asignacion_clientes` y `asignacion_plantas` (datos sintéticos). En un proyecto real las mantiene el custodio a partir de la cartera de cada comercial y de los grupos de Entra.
+
 **Lo que falta.**
 
-- Las tablas `seguridad_planta` y `seguridad_cliente` **no existen todavía** en gold. Las mantiene el custodio a partir de los grupos de Entra. Hasta entonces, los roles no se pueden probar con datos reales.
+- Probar los roles con usuarios reales de Entra en el servicio.
 - La seguridad por columnas (ocultar `coste_estandar` y los márgenes a quien no es de dirección o finanzas) se llama **seguridad a nivel de objeto** en un modelo semántico. No se configura desde Power BI Desktop: se hace con Tabular Editor. Las medidas que usan la columna oculta devuelven error a esos usuarios, así que se ofrece una perspectiva o un informe aparte sin ellas.
 - Probar cada rol con **Ver como** en Desktop y, después, con un usuario real en el servicio.
 
@@ -252,14 +336,24 @@ dim_cliente[cliente_id]
 
 Cuando el modelo se abra en Desktop, se comprueba:
 
+Todas las cifras de esta tabla se han comprobado en Desktop. Coinciden con el cálculo independiente en pandas.
+
 | Prueba | Resultado esperado |
 |---|---|
 | `Ventas netas` por año | 53,6 / 58,2 / 61,0 M€ (2024 a 2026) |
 | `Margen bruto %` por año | 26,1 / 26,2 / 26,3 % |
+| `Margen de contribución %` por año | 29,7 / 29,8 / 29,9 % |
 | `EBITDA % real` por año | 9,6 / 9,8 / 9,6 % |
 | `Book-to-bill` por año | 1,04 / 1,02 / 1,02 |
 | `Diferencia contabilidad - ventas` por mes | 0 en los 36 meses |
+| `Diferencia coste producción - contabilidad` por mes | 0 en los 36 meses (menos de 0,01 € por redondeo) |
 | `Desviación EBITDA %` por año | −4,4 / −8,6 / −9,5 % (total −7,7 %) |
+| `Importe real`, `Importe presupuesto` y `Desviación favorable`, 2025 | Ingresos 58,15 / 60,12 / −1,97 M€; aprovisionamientos 30,21 / 30,98 / +0,77 M€; total de la desviación −0,43 M€ |
+| Variación frente al año anterior, 2025 | Ventas +8,6 %, EBITDA +11,2 %, pedidos +6,2 %, margen bruto +0,1 pp |
+| Variación de 2024 | «Sin datos del año anterior» |
+| `Tasa de rechazo %` por planta | Logroño 1,19 %, Calahorra 1,99 % |
+| `Desviación coste %` por año | 1,3 / 1,4 / 2,1 % |
+| Calidad del dato | 96 reglas evaluadas, 36 con incidencias, 498 filas afectadas, 120 en cuarentena |
 | `Ventas netas` al filtrar por una planta | Suma de las dos plantas = total |
 | Cliente con cambio de segmento (por ejemplo `CLI-0003`) | Aparece con las dos versiones en el detalle y una vez en el agregado actual |
 | Filtro por planta sobre `EBITDA real` | Falta el coste de los centros generales (esperado) |
@@ -269,7 +363,7 @@ Los valores salen de las pruebas de Spark en local. Si Desktop da otra cifra, el
 ## 7. Cómo se despliega
 
 1. Desarrollo en `IAC_DEV`: el modelo se publica desde Desktop o se crea como Direct Lake sobre `wh_gold`.
-2. Los ficheros del modelo van en `powerbi/` como proyecto de Power BI (formato TMDL), generados por `fabric/semantic-model/generar_proyecto.py`, para que los cambios pasen por pull request. Hoy el modelo lee los CSV de `powerbi/datos/` desde GitHub, no el Warehouse.
+2. Los ficheros del modelo van en `powerbi/` como proyecto de Power BI (formato TMDL), generados por `fabric/semantic-model/generar_proyecto.py`, para que los cambios pasen por pull request. Hoy el modelo lee los CSV de `powerbi/datos/` de la rama `main` desde GitHub, no el Warehouse.
 3. Despliegue a `IAC_PROD` con el pipeline de despliegue. Las reglas del pipeline cambian el origen de dev a prod.
 4. Etiqueta de sensibilidad **Restringido** en el modelo, porque contiene márgenes y costes.
 

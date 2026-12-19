@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "ebitda_mes",
   "position": {
-    "x": 216,
-    "y": 212,
+    "x": 24,
+    "y": 260,
     "z": 0,
-    "height": 220,
-    "width": 518,
+    "height": 214,
+    "width": 608,
     "tabOrder": 0
   },
   "visual": {

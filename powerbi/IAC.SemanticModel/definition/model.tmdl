@@ -14,7 +14,14 @@ ref table fact_ventas
 ref table fact_pedidos
 ref table fact_contabilidad
 ref table fact_presupuesto
+ref table fact_produccion
 ref table fact_calidad_dato
+ref table seguridad_cliente
+ref table seguridad_planta
 ref table _Medidas
+ref role Direccion
+ref role Finanzas
+ref role Comercial
+ref role Planta
 
 ref expression RutaDatos

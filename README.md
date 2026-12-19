@@ -22,10 +22,11 @@ Construir, paso a paso y con criterio de consultoría, lo que haría un proyecto
 | `docs/01-estrategia/` | Diagnóstico, casos de uso, hoja de ruta y business case |
 | `docs/02-arquitectura/` | Arquitectura Fabric, medallion, gobierno y seguridad |
 | `docs/03-gobierno/` | Gobierno del dato, glosario de KPIs y seguridad y accesos |
+| `docs/04-modelo-semantico/` | Modelo semántico y dashboard de Power BI |
 | `data/synthetic/` | Generador Python de datos sintéticos |
-| `fabric/bronze` `silver` `gold` | Código SQL y notebooks por capa |
-| `fabric/semantic-model/` | Modelos semánticos y diseño funcional |
-| `powerbi/` | Informes y documentación de KPIs |
+| `fabric/bronze` `silver` `gold` | Código PySpark y SQL por capa |
+| `fabric/semantic-model/` | Generador del proyecto de Power BI (modelo e informe) |
+| `powerbi/` | Proyecto de Power BI (PBIP) y CSV de la capa gold |
 
 ## Estado
 
@@ -33,8 +34,11 @@ Rama `develop` con:
 
 - Estrategia: diagnóstico de madurez, hoja de ruta y business case.
 - Arquitectura en Fabric y gobierno del dato (modelo operativo, glosario de KPIs, seguridad).
-- Datos sintéticos de IAC con errores realistas.
-- Capas bronze, silver y gold de ventas, clientes, pedidos, contabilidad y presupuesto, con historial SCD2 y pruebas locales en Spark.
+- Datos sintéticos de IAC con errores realistas, incluidos escandallos, producción y tablas de seguridad.
+- Capas bronze, silver y gold de ventas, clientes, pedidos, contabilidad, presupuesto, producción y costes, con historial SCD2 y pruebas locales en Spark.
+- Modelo semántico `sm_iac_ventas_finanzas` con medidas de ventas, finanzas, coste por pieza, margen de contribución y comparación con el año anterior, y seguridad por filas (roles Comercial y Planta).
+- Dashboard de Power BI de seis páginas: resumen ejecutivo, comercial, finanzas, costes y producción, calidad del dato y control del modelo. Revisado en Power BI Desktop con filtros.
+- Las fases 1 y 2 de la hoja de ruta quedan cubiertas con datos sintéticos.
 
 Fabric real queda en pausa: el proyecto se prueba en local.
 
