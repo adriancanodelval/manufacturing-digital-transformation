@@ -40,6 +40,11 @@
           "name": "IAC_theme.json",
           "path": "IAC_theme.json",
           "type": "CustomTheme"
+        },
+        {
+          "name": "logo_iac.svg",
+          "path": "logo_iac.svg",
+          "type": "Image"
         }
       ]
     }

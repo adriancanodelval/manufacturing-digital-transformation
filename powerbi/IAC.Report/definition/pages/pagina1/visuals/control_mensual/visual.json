@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "control_mensual",
   "position": {
-    "x": 216,
-    "y": 308,
+    "x": 24,
+    "y": 341,
     "z": 0,
-    "height": 400,
-    "width": 1048,
+    "height": 363,
+    "width": 608,
     "tabOrder": 0
   },
   "visual": {
