@@ -2,12 +2,12 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "cab_sub",
   "position": {
-    "x": 216,
+    "x": 290,
     "y": 44,
-    "z": 0,
-    "height": 28,
-    "width": 420,
-    "tabOrder": 0
+    "z": 1,
+    "height": 32,
+    "width": 340,
+    "tabOrder": 1
   },
   "visual": {
     "visualType": "textbox",
@@ -25,7 +25,7 @@
                       "fontFamily": "Segoe UI",
                       "fontSize": "9pt",
                       "fontWeight": "normal",
-                      "color": "#8D99AE"
+                      "color": "#64748B"
                     }
                   }
                 ]

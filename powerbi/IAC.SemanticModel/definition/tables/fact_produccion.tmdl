@@ -1,0 +1,153 @@
+table fact_produccion
+	lineageTag: b1e996f5-0f63-58b8-93c5-0e7af0f84137
+
+	column anio
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: bc9b8a8f-5913-595b-8577-131e858817ec
+		summarizeBy: none
+		sourceColumn: anio
+
+	column mes
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: b6f60cc4-6cb2-5c4e-a840-d6e978eec3c7
+		summarizeBy: none
+		sourceColumn: mes
+
+	column periodo
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		isHidden
+		lineageTag: 53650b60-d57e-5673-bdb0-f101095e17b6
+		summarizeBy: none
+		sourceColumn: periodo
+
+	column planta_id
+		dataType: string
+		lineageTag: 943a7ebb-3c40-598a-84f5-0c83d72dbdff
+		summarizeBy: none
+		sourceColumn: planta_id
+
+	column articulo_sk
+		dataType: string
+		isHidden
+		lineageTag: 03c4a2ea-171e-5061-9777-14dbaacf7615
+		summarizeBy: none
+		sourceColumn: articulo_sk
+
+	column unidades_producidas
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 31001fb2-1b28-56c8-9bd7-073871ec008b
+		summarizeBy: none
+		sourceColumn: unidades_producidas
+
+	column unidades_rechazadas
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 36beae43-7bcf-5774-9488-89054d39234b
+		summarizeBy: none
+		sourceColumn: unidades_rechazadas
+
+	column unidades_buenas
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 75e7f004-5f8a-531c-9167-826b701e84a0
+		summarizeBy: none
+		sourceColumn: unidades_buenas
+
+	column estandar_materia_prima
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: b1e3bf45-bfd9-5a8a-aff3-25ceb1fd6466
+		summarizeBy: none
+		sourceColumn: estandar_materia_prima
+
+	column estandar_mano_obra
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: ee5da804-9769-509e-a0e6-8350f0c00a00
+		summarizeBy: none
+		sourceColumn: estandar_mano_obra
+
+	column estandar_energia
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 70d35551-31ce-50fc-a38d-95afd078ea8b
+		summarizeBy: none
+		sourceColumn: estandar_energia
+
+	column estandar_amortizacion
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 5dc70896-8a18-53d4-8cd7-0808f24c4b3b
+		summarizeBy: none
+		sourceColumn: estandar_amortizacion
+
+	column coste_estandar
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: ca970a01-02e2-5fb0-a72b-c54fc4cd67ca
+		summarizeBy: none
+		sourceColumn: coste_estandar
+
+	column real_materia_prima
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: ebd1d4fa-45cf-5da0-9479-a33c23111961
+		summarizeBy: none
+		sourceColumn: real_materia_prima
+
+	column real_mano_obra
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 341274fd-dcc9-5770-967c-e00d8a6cc3ea
+		summarizeBy: none
+		sourceColumn: real_mano_obra
+
+	column real_energia
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 8a9ff947-67a0-514a-b5c1-06d2151f4a3d
+		summarizeBy: none
+		sourceColumn: real_energia
+
+	column real_amortizacion
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: fc14527c-b6c9-5549-b2b5-c1a5f5448943
+		summarizeBy: none
+		sourceColumn: real_amortizacion
+
+	column coste_real
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 5c6a01b2-36ee-5f40-b309-a79e4807292f
+		summarizeBy: none
+		sourceColumn: coste_real
+
+	partition fact_produccion = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "fact_produccion.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"anio", Int64.Type}, {"mes", Int64.Type}, {"periodo", type date}, {"planta_id", type text}, {"articulo_sk", type text}, {"unidades_producidas", Int64.Type}, {"unidades_rechazadas", Int64.Type}, {"unidades_buenas", Int64.Type}, {"estandar_materia_prima", type number}, {"estandar_mano_obra", type number}, {"estandar_energia", type number}, {"estandar_amortizacion", type number}, {"coste_estandar", type number}, {"real_materia_prima", type number}, {"real_mano_obra", type number}, {"real_energia", type number}, {"real_amortizacion", type number}, {"coste_real", type number}}, "en-US")
+				in
+				    Tipos

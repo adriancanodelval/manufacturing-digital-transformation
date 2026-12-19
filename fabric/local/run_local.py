@@ -11,6 +11,9 @@ Qué prueba:
 2. Lote 2: se carga otra vez, con cambios en 5 clientes y 8 artículos, y se
    comprueba el historial SCD2: versiones, fechas de vigencia, claves únicas y
    estables, y que cada venta enlaza con la versión vigente en su fecha.
+   Sobre el lote 2 se comprueban también pedidos, contabilidad, presupuesto,
+   escandallos, producción, coste por pieza y tablas de seguridad.
+3. Lote 3: filas malas a propósito en contabilidad y presupuesto.
 """
 from __future__ import annotations
 
@@ -134,6 +137,11 @@ def main() -> int:
         "debe": total(spark, f"{cfg_ref.silver}.asientos", "importe_debe"),
         "importe_presupuesto": total(spark, f"{cfg_ref.silver}.presupuesto",
                                      "importe_presupuesto"),
+        "escandallos": spark.table(f"{cfg_ref.silver}.escandallos").count(),
+        "produccion": spark.table(f"{cfg_ref.silver}.produccion").count(),
+        "unidades": total(spark, f"{cfg_ref.silver}.produccion", "unidades_producidas"),
+        "asignacion_clientes": spark.table(f"{cfg_ref.silver}.asignacion_clientes").count(),
+        "asignacion_plantas": spark.table(f"{cfg_ref.silver}.asignacion_plantas").count(),
     }
     spark.stop()
 
@@ -377,6 +385,60 @@ def main() -> int:
     comprueba("gold · pedidos: entrada de pedidos entre el 90 % y el 115 % de las ventas",
               len(ratios) == 3 and all(0.90 <= v <= 1.15 for v in ratios.values()),
               ", ".join(f"{a}: {v:.2f}" for a, v in sorted(ratios.items())))
+
+    # ------------------------------------------------------------------ #
+    # Costes y seguridad: escandallos, producción y tablas de acceso
+    # ------------------------------------------------------------------ #
+    def inyectados(tabla: str, tipo: str) -> int:
+        return esperado.get((tabla, tipo), 0)
+
+    for tabla in ["escandallos", "produccion", "asignacion_clientes", "asignacion_plantas"]:
+        comprueba(f"costes · silver: {tabla} igual que la referencia",
+                  silver2[tabla] == ref[tabla], f"{silver2[tabla]} vs {ref[tabla]}")
+    comprueba("costes · cuarentena de escandallos = componentes negativos",
+              silver2["cuarentena_escandallos"] == inyectados("escandallos", "componente_negativo"),
+              str(silver2["cuarentena_escandallos"]))
+    comprueba("costes · cuarentena de producción = rechazo imposible + artículo huérfano",
+              silver2["cuarentena_produccion"] == inyectados("produccion", "rechazo_mayor_que_produccion")
+              + inyectados("produccion", "articulo_huerfano"), str(silver2["cuarentena_produccion"]))
+    comprueba("seguridad · cuarentena de asignaciones = clientes huérfanos",
+              silver2["cuarentena_asignacion_clientes"] == inyectados("asignacion_clientes", "cliente_huerfano"),
+              str(silver2["cuarentena_asignacion_clientes"]))
+    for tabla, regla in [("escandallos", "fila_duplicada"), ("produccion", "fila_duplicada"),
+                         ("asignacion_clientes", "fila_duplicada"),
+                         ("asignacion_clientes", "formato_usuario")]:
+        comprueba(f"calidad: {tabla}.{regla} detectado",
+                  dq2.get((tabla, regla), 0) == inyectados(tabla, regla),
+                  f"inyectados {inyectados(tabla, regla)}, detectados {dq2.get((tabla, regla), 0)}")
+    comprueba("seguridad · usuarios en minúsculas y sin espacios",
+              spark.table(f"{s}.asignacion_clientes")
+              .filter(F.col("usuario") != F.lower(F.trim("usuario"))).count() == 0)
+    comprueba("seguridad · gold: tablas de seguridad = silver",
+              gold2["seguridad_cliente"] == silver2["asignacion_clientes"]
+              and gold2["seguridad_planta"] == silver2["asignacion_plantas"])
+
+    fprod = spark.table(f"{g}.fact_produccion")
+    comprueba("costes · gold: fact_produccion = silver.produccion",
+              gold2["fact_produccion"] == silver2["produccion"]
+              and abs(total(spark, f"{g}.fact_produccion", "unidades_producidas") - ref["unidades"]) < 0.5,
+              f"{gold2['fact_produccion']} vs {silver2['produccion']}")
+    cuadre_coste = spark.sql(f"""
+        SELECT COUNT(*) AS meses,
+               SUM(CASE WHEN ABS(p.real - c.real) > 0.5 THEN 1 ELSE 0 END) AS descuadres
+        FROM (SELECT periodo, SUM(coste_real) AS real FROM {g}.fact_produccion GROUP BY periodo) p
+        JOIN (SELECT periodo, -SUM(importe_resultado) AS real FROM {g}.fact_contabilidad
+              WHERE planta_id IS NOT NULL AND cuenta IN ('600', '640', '642', '628', '681')
+              GROUP BY periodo) c ON c.periodo = p.periodo""").first()
+    comprueba("costes · cuadre: coste real de producción = contabilidad, mes a mes",
+              cuadre_coste.meses == 36 and cuadre_coste.descuadres == 0,
+              f"{cuadre_coste.meses} meses, {cuadre_coste.descuadres} descuadres")
+    ratio = fprod.agg((F.sum("coste_real") / F.sum("coste_estandar")).alias("r")).first().r
+    comprueba("costes · coste real entre el 100 % y el 106 % del estándar", 1.0 <= ratio <= 1.06,
+              f"{ratio:.3f}")
+    fv = spark.table(f"{g}.fact_ventas")
+    comprueba("costes · fact_ventas: coste variable informado y menor que el coste estándar",
+              fv.filter("coste_variable IS NULL").count() == 0
+              and fv.filter("ABS(coste_variable) > ABS(coste_estandar)").count() == 0)
 
     # Idempotencia: repetir silver y gold no cambia el resultado.
     antes = (cli.count(), art.count(), {r[0] for r in cli.select("cliente_sk").collect()})

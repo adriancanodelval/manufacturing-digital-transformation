@@ -89,6 +89,22 @@ PAISES_EXPORT = [("Alemania", 0.30), ("Francia", 0.20), ("Portugal", 0.12),
                  ("Italia", 0.10), ("Polonia", 0.08), ("Chequia", 0.06),
                  ("Reino Unido", 0.06), ("México", 0.05), ("Estados Unidos", 0.03)]
 
+# Escandallo: reparto del coste estándar de cada pieza por componente, según
+# el proceso de la planta. El mecanizado lleva más mano de obra y máquina.
+COMPONENTES = ["materia_prima", "mano_obra", "energia", "amortizacion"]
+REPARTO_COSTE = {
+    "P01": (0.62, 0.24, 0.080, 0.060),
+    "P02": (0.77, 0.14, 0.055, 0.035),
+}
+# Piezas rechazadas en producción sobre el total fabricado.
+TASA_RECHAZO = {"P01": 0.012, "P02": 0.020}
+# Usuarios ficticios para la seguridad por filas (dominio reservado .example).
+N_COMERCIALES = 6
+JEFES_PLANTA = [("jefe.logrono@iac.example", "P01"),
+                ("jefe.calahorra@iac.example", "P02"),
+                ("director.operaciones@iac.example", "P01"),
+                ("director.operaciones@iac.example", "P02")]
+
 NOMBRE_A = ["Nord", "Iber", "Euro", "Alpen", "Baltic", "Rhein", "Atlan",
             "Meseta", "Lusi", "Gallia", "Tatra", "Vistula", "Adria", "Danub"]
 NOMBRE_B = ["Motors", "Automotive", "Systems", "Chassis", "Drive", "Mobility"]
@@ -288,6 +304,107 @@ def build_contabilidad(rng, ventas):
     return mayor, presupuesto
 
 
+def build_escandallos(rng, articulos):
+    """Coste estándar de cada artículo por componente y año.
+
+    La suma de los componentes es el coste estándar del artículo con la subida
+    anual del 1 %, el mismo que usa la facturación.
+    """
+    rows = []
+    for a in articulos.itertuples():
+        reparto = np.array(REPARTO_COSTE[a.planta_id]) * rng.uniform(0.9, 1.1, 4)
+        reparto = reparto / reparto.sum()
+        for anio in range(START_YEAR, START_YEAR + N_YEARS):
+            total = a.coste_estandar * 1.01 ** (anio - START_YEAR)
+            rows.append((anio, a.articulo_id, *[round(total * s, 4) for s in reparto]))
+    return pd.DataFrame(rows, columns=["anio", "articulo_id", *COMPONENTES])
+
+
+def build_produccion(rng, ventas, articulos):
+    """Producción mensual por artículo: lo vendido en el mes más el rechazo."""
+    v = ventas[ventas.tipo_doc == "FACTURA"]
+    vendidas = (v.assign(periodo=v.fecha_factura.str[:7])
+                 .groupby(["periodo", "articulo_id"], as_index=False).cantidad.sum())
+    planta = articulos.set_index("articulo_id").planta_id
+    rows = []
+    for r in vendidas.itertuples():
+        p = planta[r.articulo_id]
+        buenas = max(1, int(round(r.cantidad * rng.uniform(0.97, 1.03))))
+        tasa = TASA_RECHAZO[p] * rng.uniform(0.5, 1.5)
+        rechazadas = int(round(buenas * tasa / (1 - tasa)))
+        rows.append((r.periodo, p, r.articulo_id, buenas + rechazadas, rechazadas))
+    return pd.DataFrame(rows, columns=["periodo", "planta_id", "articulo_id",
+                                       "unidades_producidas", "unidades_rechazadas"])
+
+
+def build_asignaciones(clientes):
+    """Cartera de cada comercial (por mercado) y planta de cada jefe de planta."""
+    orden = clientes.sort_values(["pais", "cliente_id"]).cliente_id.tolist()
+    tramo = -(-len(orden) // N_COMERCIALES)
+    cartera = [(f"comercial{i // tramo + 1:02d}@iac.example", c) for i, c in enumerate(orden)]
+    # La dirección comercial ve todos los clientes.
+    cartera += [("director.comercial@iac.example", c) for c in sorted(orden)]
+    clientes_asig = pd.DataFrame(cartera, columns=["usuario", "cliente_id"])
+    plantas_asig = pd.DataFrame(JEFES_PLANTA, columns=["usuario", "planta_id"])
+    return clientes_asig, plantas_asig
+
+
+def inject_errors_costes(rng, escandallos, produccion, asig_clientes):
+    """Errores de calidad en escandallos, producción y asignaciones.
+
+    Las filas malas se añaden (no sustituyen a una buena), así silver debe dar
+    lo mismo que los datos sin errores.
+    """
+    log = []
+    esc, prod, asig = escandallos.copy(), produccion.copy(), asig_clientes.copy()
+
+    # Escandallos: componente negativo y fila repetida.
+    malas = esc.loc[rng.choice(esc.index, 2, replace=False)].copy()
+    malas["energia"] = -malas["energia"]
+    dup = esc.loc[rng.choice(esc.index, 2, replace=False)]
+    for r in malas.itertuples():
+        log.append(("escandallos", f"{r.articulo_id}-{r.anio}", "componente_negativo",
+                    "Coste de energía negativo"))
+    for r in dup.itertuples():
+        log.append(("escandallos", f"{r.articulo_id}-{r.anio}", "fila_duplicada",
+                    "Escandallo repetido"))
+    esc = pd.concat([esc, malas, dup], ignore_index=True)
+
+    # Producción: rechazo mayor que lo fabricado, artículo inexistente y repetidas.
+    rech = prod.loc[rng.choice(prod.index, 3, replace=False)].copy()
+    rech["unidades_rechazadas"] = rech["unidades_producidas"] + 5
+    huerf = prod.loc[rng.choice(prod.index, 2, replace=False)].copy()
+    huerf["articulo_id"] = "ART-99999"
+    dup = prod.loc[rng.choice(prod.index, 3, replace=False)]
+    for r in rech.itertuples():
+        log.append(("produccion", f"{r.periodo}-{r.articulo_id}", "rechazo_mayor_que_produccion",
+                    "Más piezas rechazadas que fabricadas"))
+    for r in huerf.itertuples():
+        log.append(("produccion", f"{r.periodo}-{r.articulo_id}", "articulo_huerfano",
+                    "Artículo que no existe en el maestro"))
+    for r in dup.itertuples():
+        log.append(("produccion", f"{r.periodo}-{r.articulo_id}", "fila_duplicada",
+                    "Línea de producción repetida"))
+    prod = pd.concat([prod, rech, huerf, dup], ignore_index=True)
+
+    # Asignaciones: usuario en mayúsculas y con espacios, cliente inexistente y repetidas.
+    for i in rng.choice(asig.index, 3, replace=False):
+        asig.at[i, "usuario"] = "  " + asig.at[i, "usuario"].upper() + " "
+        log.append(("asignacion_clientes", asig.at[i, "cliente_id"], "formato_usuario",
+                    "Usuario en mayúsculas y con espacios"))
+    huerf = pd.DataFrame([("comercial01@iac.example", "CLI-9999")], columns=asig.columns)
+    log.append(("asignacion_clientes", "CLI-9999", "cliente_huerfano",
+                "Cliente que no existe en el maestro"))
+    dup = asig.loc[rng.choice(asig.index, 2, replace=False)].copy()
+    dup["usuario"] = dup["usuario"].str.strip().str.lower()
+    for r in dup.itertuples():
+        log.append(("asignacion_clientes", r.cliente_id, "fila_duplicada", "Asignación repetida"))
+    asig = pd.concat([asig, huerf, dup], ignore_index=True)
+
+    registro = pd.DataFrame(log, columns=["tabla", "clave", "tipo_error", "detalle"])
+    return esc, prod, asig, registro
+
+
 def inject_errors(rng, clientes, articulos, pedidos, ventas):
     """Inserta errores de calidad realistas y devuelve un registro de ellos."""
     log = []
@@ -383,10 +500,20 @@ def main() -> None:
     pedidos, ventas = build_pedidos_y_ventas(rng, clientes, share, articulos)
     mayor, presupuesto = build_contabilidad(rng, ventas)
 
+    # Costes y seguridad usan su propio generador aleatorio: así las tablas
+    # anteriores salen idénticas a las de versiones previas del generador.
+    rng_costes = np.random.default_rng(args.seed + 1000)
+    escandallos = build_escandallos(rng_costes, articulos)
+    produccion = build_produccion(rng_costes, ventas, articulos)
+    asig_clientes, asig_plantas = build_asignaciones(clientes)
+
     registro = pd.DataFrame(columns=["tabla", "clave", "tipo_error", "detalle"])
     if not args.sin_errores:
         clientes, articulos, pedidos, ventas, registro = inject_errors(
             rng, clientes, articulos, pedidos, ventas)
+        escandallos, produccion, asig_clientes, registro_costes = inject_errors_costes(
+            rng_costes, escandallos, produccion, asig_clientes)
+        registro = pd.concat([registro, registro_costes], ignore_index=True)
 
     salidas = {
         "dim_fecha": fecha, "dim_planta": PLANTAS,
@@ -394,6 +521,8 @@ def main() -> None:
         "dim_cliente": clientes, "dim_articulo": articulos,
         "pedidos": pedidos, "ventas": ventas,
         "asientos_contables": mayor, "presupuesto": presupuesto,
+        "escandallos": escandallos, "produccion": produccion,
+        "asignacion_clientes": asig_clientes, "asignacion_plantas": asig_plantas,
         "errores_inyectados": registro,
     }
     for nombre, df in salidas.items():

@@ -1,2 +1,2 @@
-expression RutaDatos = "https://raw.githubusercontent.com/adriancanodelval/manufacturing-digital-transformation/develop/powerbi/datos" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+expression RutaDatos = "https://raw.githubusercontent.com/adriancanodelval/manufacturing-digital-transformation/main/powerbi/datos" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
 	lineageTag: c2cee156-555b-544f-84dc-9037cdfd1314

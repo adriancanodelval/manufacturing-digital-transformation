@@ -42,8 +42,9 @@ Empresa: Industrial Automotive Components, S.A. (IAC). Es el producto principal 
 
 | KPI | Definición | Fórmula | Fuente | Propietario | Estado |
 |---|---|---|---|---|---|
-| Margen de contribución | Ventas netas menos costes variables | Ventas netas − costes variables | Contabilidad y escandallos | Dirección financiera | Pendiente (fase 2) |
-| Coste por pieza | Coste total de producir una unidad | Materia prima + mano de obra + energía + amortización, entre unidades | Contabilidad y producción | Dirección financiera | Pendiente (fase 2) |
+| Margen de contribución | Ventas netas menos costes variables (materia prima, mano de obra directa y energía del escandallo) | Ventas netas − coste variable | `fact_ventas` (`coste_variable`) | Dirección financiera | Implementado |
+| Coste por pieza | Coste total de producir una pieza buena | (Materia prima + mano de obra + energía + amortización) ÷ piezas buenas | `fact_produccion` | Dirección financiera | Implementado |
+| Desviación de coste | Coste real de producción frente al estándar | (Coste real − coste estándar) ÷ coste estándar | `fact_produccion` | Dirección financiera | Implementado |
 | Desviación de presupuesto | Diferencia entre lo real y lo presupuestado. Positiva = mejor de lo previsto (más ingreso o menos gasto) | `signo` × (real − presupuesto), y su % sobre presupuesto | `agg_real_vs_presupuesto` | Dirección financiera | Implementado |
 | EBITDA % | Resultado antes de intereses, impuestos y amortización sobre ventas | (Ventas − aprovisionamientos − personal − otros gastos) ÷ ventas | `agg_pyg_mes` | Dirección financiera | Implementado |
 | Días de cierre | Días laborables entre fin de mes y cierre contable | Fecha de cierre − último día del mes | Calendario de cierre | Dirección financiera | Pendiente (fase 1) |
@@ -52,6 +53,7 @@ Empresa: Industrial Automotive Components, S.A. (IAC). Es el producto principal 
 
 | KPI | Definición | Fórmula | Fuente | Propietario | Estado |
 |---|---|---|---|---|---|
+| Tasa de rechazo interna | Piezas rechazadas en fábrica sobre las fabricadas | Piezas rechazadas ÷ piezas fabricadas | `fact_produccion` | Dirección de operaciones | Implementado |
 | PPM de cliente | Piezas defectuosas por millón entregadas | Piezas rechazadas ÷ piezas entregadas × 1.000.000 | Calidad y ventas | Dirección de calidad | Pendiente (fase 3) |
 | Coste de no calidad | Coste de reclamaciones, rechazos y repeticiones | Suma de costes asociados a no conformidades | Calidad y contabilidad | Dirección de calidad | Pendiente (fase 3) |
 | OEE | Eficiencia global de los equipos | Disponibilidad × rendimiento × calidad | MES | Dirección de operaciones | Pendiente (fase 4) |
@@ -60,11 +62,11 @@ Empresa: Industrial Automotive Components, S.A. (IAC). Es el producto principal 
 
 Resultado del cálculo de los KPIs implementados sobre los datos generados:
 
-| Año | Ventas netas | Margen bruto % | EBITDA % | Book-to-bill |
-|---|---|---|---|---|
-| 2024 | 53,6 M€ | 26,1 % | 9,6 % | 1,04 |
-| 2025 | 58,2 M€ | 26,2 % | 9,8 % | 1,02 |
-| 2026 | 61,0 M€ | 26,3 % | 9,6 % | 1,02 |
+| Año | Ventas netas | Margen bruto % | Margen de contribución % | EBITDA % | Book-to-bill | Tasa de rechazo | Desviación de coste |
+|---|---|---|---|---|---|---|---|
+| 2024 | 53,6 M€ | 26,1 % | 29,7 % | 9,6 % | 1,04 | 1,66 % | +1,3 % |
+| 2025 | 58,2 M€ | 26,2 % | 29,8 % | 9,8 % | 1,02 | 1,63 % | +1,4 % |
+| 2026 | 61,0 M€ | 26,3 % | 29,9 % | 9,6 % | 1,02 | 1,63 % | +2,1 % |
 
 El EBITDA no incluye amortización ni gastos financieros, que se muestran aparte en `agg_pyg_mes`.
 
@@ -82,3 +84,4 @@ El EBITDA no incluye amortización ni gastos financieros, que se muestran aparte
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 0.1 | 2026-12-18 | Borrador inicial. Pendiente de aprobación por el comité de datos |
+| 0.2 | 2026-12-19 | Margen de contribución, coste por pieza, desviación de coste y tasa de rechazo implementados. La mano de obra directa se trata como coste variable, a validar con finanzas |

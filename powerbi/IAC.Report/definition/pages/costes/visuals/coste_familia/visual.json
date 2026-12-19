@@ -1,0 +1,161 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "name": "coste_familia",
+  "position": {
+    "x": 24,
+    "y": 490,
+    "z": 0,
+    "height": 214,
+    "width": 924,
+    "tabOrder": 0
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "drillFilterOtherVisuals": true,
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dim_articulo"
+                    }
+                  },
+                  "Property": "familia"
+                }
+              },
+              "queryRef": "dim_articulo.familia",
+              "nativeQueryRef": "familia"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Medidas"
+                    }
+                  },
+                  "Property": "Unidades buenas"
+                }
+              },
+              "queryRef": "_Medidas.Unidades buenas",
+              "nativeQueryRef": "Unidades buenas"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Medidas"
+                    }
+                  },
+                  "Property": "Coste por pieza estándar"
+                }
+              },
+              "queryRef": "_Medidas.Coste por pieza estándar",
+              "nativeQueryRef": "Coste por pieza estándar"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Medidas"
+                    }
+                  },
+                  "Property": "Coste por pieza real"
+                }
+              },
+              "queryRef": "_Medidas.Coste por pieza real",
+              "nativeQueryRef": "Coste por pieza real"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Medidas"
+                    }
+                  },
+                  "Property": "Desviación coste %"
+                }
+              },
+              "queryRef": "_Medidas.Desviación coste %",
+              "nativeQueryRef": "Desviación coste %"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Medidas"
+                    }
+                  },
+                  "Property": "Tasa de rechazo %"
+                }
+              },
+              "queryRef": "_Medidas.Tasa de rechazo %",
+              "nativeQueryRef": "Tasa de rechazo %"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Medidas"
+                    }
+                  },
+                  "Property": "Margen de contribución %"
+                }
+              },
+              "queryRef": "_Medidas.Margen de contribución %",
+              "nativeQueryRef": "Margen de contribución %"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Measure": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "_Medidas"
+                  }
+                },
+                "Property": "Unidades buenas"
+              }
+            },
+            "direction": "Descending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Coste por pieza y margen por familia'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

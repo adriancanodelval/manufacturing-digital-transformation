@@ -1,0 +1,20 @@
+role Planta
+	modelPermission: read
+
+	tablePermission dim_planta = dim_planta[planta_id] IN CALCULATETABLE ( VALUES ( seguridad_planta[planta_id] ), seguridad_planta[usuario] = USERPRINCIPALNAME () )
+
+	tablePermission seguridad_planta = seguridad_planta[usuario] = USERPRINCIPALNAME ()
+
+	tablePermission seguridad_cliente = FALSE ()
+
+	tablePermission dim_cliente = FALSE ()
+
+	tablePermission fact_ventas = FALSE ()
+
+	tablePermission fact_pedidos = FALSE ()
+
+	tablePermission fact_contabilidad = FALSE ()
+
+	tablePermission fact_presupuesto = FALSE ()
+
+	annotation PBI_Id = 34f2a66cdccf5b399f5eee667b59538b

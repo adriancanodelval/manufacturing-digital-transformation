@@ -1,7 +1,7 @@
 # Dashboard Power BI de IAC
 
-Proyecto de Power BI (formato PBIP) con el modelo semántico y el informe de cinco páginas
-(Resumen ejecutivo, Comercial, Finanzas, Calidad del dato y Control del modelo).
+Proyecto de Power BI (formato PBIP) con el modelo semántico y el informe de seis páginas
+(Resumen ejecutivo, Comercial, Finanzas, Costes y producción, Calidad del dato y Control del modelo).
 Los datos son sintéticos.
 
 ## Cómo abrirlo
@@ -14,7 +14,8 @@ Los datos son sintéticos.
 
 ## De dónde salen los datos
 
-Las tablas se leen de los CSV de `powerbi/datos/`, directamente desde GitHub (parámetro `RutaDatos`).
+Las tablas se leen de los CSV de `powerbi/datos/` de la rama `main`, directamente desde GitHub (parámetro `RutaDatos`).
+Un cambio en los datos llega al informe cuando se fusiona en `main`.
 Los CSV son la exportación de la capa gold de `fabric/`.
 Para usar tus propios CSV cambia el parámetro `RutaDatos` en *Transformar datos → Administrar parámetros*.
 

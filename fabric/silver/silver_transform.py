@@ -8,6 +8,10 @@ Qué hace con cada tabla:
 - pedidos: igual que ventas, y además acepta fechas en dd/mm/aaaa.
 - asientos contables y presupuesto: comprueban fechas, importes y que la cuenta
   y el centro de coste existan. Lo que falla va a su cuarentena.
+- escandallos y producción: comprueban componentes, unidades y que el artículo y
+  la planta existan. Lo que falla va a su cuarentena.
+- asignaciones de clientes y plantas (seguridad por filas): normalizan el usuario
+  y comprueban que el cliente o la planta existan.
 - Cada regla deja un registro en la tabla dq_resultados.
 
 Clientes y artículos son dimensiones SCD tipo 2: cada cambio de un atributo
@@ -427,6 +431,127 @@ def transformar_presupuesto(spark, cfg: Config, dq: RegistroCalidad,
 
 
 # --------------------------------------------------------------------------- #
+# Costes: escandallos y producción
+# --------------------------------------------------------------------------- #
+COMPONENTES = ["materia_prima", "mano_obra", "energia", "amortizacion"]
+
+
+def _descarta_repetidas(dq: RegistroCalidad, tabla: str, validas: DataFrame,
+                        clave: list[str], n: int, orden: str) -> DataFrame:
+    """Quita filas con la misma clave entre las válidas y lo anota."""
+    ventana = Window.partitionBy(*clave).orderBy(orden)
+    validas = validas.withColumn("_rn", F.row_number().over(ventana))
+    dq.anota(tabla, "fila_duplicada", n, validas.filter(F.col("_rn") > 1).count(), "descartada")
+    return validas.filter(F.col("_rn") == 1).drop("_rn")
+
+
+def transformar_escandallos(spark, cfg: Config, dq: RegistroCalidad, articulos: DataFrame):
+    """Coste estándar por artículo, año y componente."""
+    b = ultimo_lote(spark, cfg, "escandallos")
+    n = b.count()
+    df = b.select(
+        F.col("anio").cast("int").alias("anio"),
+        F.upper(F.trim("articulo_id")).alias("articulo_id"),
+        *[F.col(c).cast("double").alias(c) for c in COMPONENTES],
+    )
+    df = df.join(articulos.select("articulo_id").distinct().withColumn("_art_ok", F.lit(1)),
+                 "articulo_id", "left")
+    algun_nulo = F.lit(False)
+    algun_negativo = F.lit(False)
+    for c in COMPONENTES:
+        algun_nulo = algun_nulo | F.col(c).isNull()
+        algun_negativo = algun_negativo | (F.col(c) < 0)
+    motivo = (F.when(F.col("anio").isNull(), "anio_invalido")
+               .when(algun_nulo, "componente_nulo")
+               .when(algun_negativo, "componente_negativo")
+               .when(F.col("_art_ok").isNull(), "articulo_huerfano"))
+    df = df.withColumn("_motivo", motivo)
+    _anota_motivos(dq, "escandallos", df,
+                   ["anio_invalido", "componente_nulo", "componente_negativo", "articulo_huerfano"])
+    cuarentena = df.filter(F.col("_motivo").isNotNull()).withColumn("lote", F.lit(cfg.lote))
+    validas = _descarta_repetidas(dq, "escandallos", df.filter(F.col("_motivo").isNull()),
+                                  ["anio", "articulo_id"], n, "materia_prima")
+    return validas.select("anio", "articulo_id", *COMPONENTES), cuarentena
+
+
+def transformar_produccion(spark, cfg: Config, dq: RegistroCalidad, articulos: DataFrame,
+                           plantas: DataFrame):
+    """Unidades fabricadas y rechazadas por mes, planta y artículo."""
+    b = ultimo_lote(spark, cfg, "produccion")
+    n = b.count()
+    df = b.select(
+        F.to_date(F.concat(F.trim("periodo"), F.lit("-01")), "yyyy-MM-dd").alias("periodo"),
+        F.trim("planta_id").alias("planta_id"),
+        F.upper(F.trim("articulo_id")).alias("articulo_id"),
+        F.col("unidades_producidas").cast("int").alias("unidades_producidas"),
+        F.col("unidades_rechazadas").cast("int").alias("unidades_rechazadas"),
+    )
+    df = (df.join(articulos.select("articulo_id").distinct().withColumn("_art_ok", F.lit(1)),
+                  "articulo_id", "left")
+            .join(plantas.select("planta_id").withColumn("_pl_ok", F.lit(1)), "planta_id", "left"))
+    motivo = (F.when(F.col("periodo").isNull(), "periodo_invalido")
+               .when(F.col("unidades_producidas").isNull() | F.col("unidades_rechazadas").isNull(),
+                     "unidades_nulas")
+               .when((F.col("unidades_producidas") < 0) | (F.col("unidades_rechazadas") < 0),
+                     "unidades_negativas")
+               .when(F.col("unidades_rechazadas") > F.col("unidades_producidas"),
+                     "rechazo_mayor_que_produccion")
+               .when(F.col("_art_ok").isNull(), "articulo_huerfano")
+               .when(F.col("_pl_ok").isNull(), "planta_huerfana"))
+    df = df.withColumn("_motivo", motivo)
+    _anota_motivos(dq, "produccion", df,
+                   ["periodo_invalido", "unidades_nulas", "unidades_negativas",
+                    "rechazo_mayor_que_produccion", "articulo_huerfano", "planta_huerfana"])
+    cuarentena = df.filter(F.col("_motivo").isNotNull()).withColumn("lote", F.lit(cfg.lote))
+    validas = _descarta_repetidas(dq, "produccion", df.filter(F.col("_motivo").isNull()),
+                                  ["periodo", "articulo_id"], n, "unidades_producidas")
+    return validas.select("periodo", "planta_id", "articulo_id", "unidades_producidas",
+                          "unidades_rechazadas"), cuarentena
+
+
+# --------------------------------------------------------------------------- #
+# Seguridad por filas: qué clientes y qué plantas ve cada usuario
+# --------------------------------------------------------------------------- #
+def _usuario(columna: str) -> F.Column:
+    return F.lower(F.trim(columna))
+
+
+def transformar_asignacion_clientes(spark, cfg: Config, dq: RegistroCalidad,
+                                    mapa_clientes: DataFrame):
+    b = ultimo_lote(spark, cfg, "asignacion_clientes")
+    n = b.count()
+    formato = b.filter(F.col("usuario") != _usuario("usuario")).count()
+    dq.anota("asignacion_clientes", "formato_usuario", n, formato, "pasado a minúsculas sin espacios")
+    df = b.select(_usuario("usuario").alias("usuario"),
+                  F.upper(F.trim("cliente_id")).alias("cliente_id_origen"))
+    # El código de un cliente duplicado apunta al cliente que se conserva.
+    df = df.join(mapa_clientes, "cliente_id_origen", "left")
+    motivo = (F.when(F.col("usuario").isNull() | (F.col("usuario") == ""), "usuario_nulo")
+               .when(F.col("cliente_id").isNull(), "cliente_huerfano"))
+    df = df.withColumn("_motivo", motivo)
+    _anota_motivos(dq, "asignacion_clientes", df, ["usuario_nulo", "cliente_huerfano"])
+    cuarentena = df.filter(F.col("_motivo").isNotNull()).withColumn("lote", F.lit(cfg.lote))
+    validas = _descarta_repetidas(dq, "asignacion_clientes", df.filter(F.col("_motivo").isNull()),
+                                  ["usuario", "cliente_id"], n, "cliente_id_origen")
+    return validas.select("usuario", "cliente_id"), cuarentena
+
+
+def transformar_asignacion_plantas(spark, cfg: Config, dq: RegistroCalidad, plantas: DataFrame):
+    b = ultimo_lote(spark, cfg, "asignacion_plantas")
+    n = b.count()
+    df = (b.select(_usuario("usuario").alias("usuario"), F.trim("planta_id").alias("planta_id"))
+           .join(plantas.select("planta_id").withColumn("_pl_ok", F.lit(1)), "planta_id", "left"))
+    motivo = (F.when(F.col("usuario").isNull() | (F.col("usuario") == ""), "usuario_nulo")
+               .when(F.col("_pl_ok").isNull(), "planta_huerfana"))
+    df = df.withColumn("_motivo", motivo)
+    _anota_motivos(dq, "asignacion_plantas", df, ["usuario_nulo", "planta_huerfana"])
+    cuarentena = df.filter(F.col("_motivo").isNotNull()).withColumn("lote", F.lit(cfg.lote))
+    validas = _descarta_repetidas(dq, "asignacion_plantas", df.filter(F.col("_motivo").isNull()),
+                                  ["usuario", "planta_id"], n, "planta_id")
+    return validas.select("usuario", "planta_id"), cuarentena
+
+
+# --------------------------------------------------------------------------- #
 # Dimensiones sin transformación relevante
 # --------------------------------------------------------------------------- #
 def transformar_fecha(spark, cfg: Config) -> DataFrame:
@@ -462,6 +587,11 @@ def ejecutar(spark: SparkSession, cfg: Config) -> dict[str, int]:
     centros = transformar_centros(spark, cfg)
     asientos, cuarentena_asi = transformar_asientos(spark, cfg, dq, cuentas, centros)
     presupuesto, cuarentena_pre = transformar_presupuesto(spark, cfg, dq, cuentas, centros)
+    plantas = transformar_planta(spark, cfg)
+    escandallos, cuarentena_esc = transformar_escandallos(spark, cfg, dq, articulos)
+    produccion, cuarentena_prod = transformar_produccion(spark, cfg, dq, articulos, plantas)
+    asig_cli, cuarentena_asig_cli = transformar_asignacion_clientes(spark, cfg, dq, mapa)
+    asig_pla, cuarentena_asig_pla = transformar_asignacion_plantas(spark, cfg, dq, plantas)
 
     tablas = {
         "clientes": clientes,
@@ -473,13 +603,21 @@ def ejecutar(spark: SparkSession, cfg: Config) -> dict[str, int]:
         "asientos": asientos,
         "presupuesto": presupuesto,
         "fecha": transformar_fecha(spark, cfg),
-        "plantas": transformar_planta(spark, cfg),
+        "plantas": plantas,
+        "escandallos": escandallos,
+        "produccion": produccion,
+        "asignacion_clientes": asig_cli,
+        "asignacion_plantas": asig_pla,
     }
     for nombre, df in tablas.items():
         _guardar(df, cfg, nombre)
     cuarentenas = {"cuarentena_ventas": cuarentena, "cuarentena_pedidos": cuarentena_ped,
                    "cuarentena_asientos": cuarentena_asi,
-                   "cuarentena_presupuesto": cuarentena_pre}
+                   "cuarentena_presupuesto": cuarentena_pre,
+                   "cuarentena_escandallos": cuarentena_esc,
+                   "cuarentena_produccion": cuarentena_prod,
+                   "cuarentena_asignacion_clientes": cuarentena_asig_cli,
+                   "cuarentena_asignacion_plantas": cuarentena_asig_pla}
     for nombre, df in cuarentenas.items():
         _guardar(df, cfg, nombre)
     # El registro de calidad conserva el histórico de todos los lotes.

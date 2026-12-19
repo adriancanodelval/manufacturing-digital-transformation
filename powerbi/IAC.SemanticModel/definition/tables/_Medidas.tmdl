@@ -65,7 +65,8 @@ table _Medidas
 		lineageTag: c675c9f2-c21a-5347-8894-92979f6411ee
 
 	measure 'Variación ventas %' =
-			DIVIDE ( [Ventas netas] - [Ventas netas año anterior], [Ventas netas año anterior] )
+			IF ( HASONEVALUE ( dim_fecha[anio] ),
+				DIVIDE ( [Ventas netas] - [Ventas netas año anterior], [Ventas netas año anterior] ) )
 		formatString: 0.0%
 		displayFolder: Tiempo
 		lineageTag: bad1cfc0-f674-59f3-9be2-96cbe5659b10
@@ -146,7 +147,7 @@ table _Medidas
 		lineageTag: 0a482e87-8b0b-5c57-ae53-c72e0718636b
 
 	measure 'Desviación EBITDA %' =
-			DIVIDE ( [Desviación EBITDA], [EBITDA presupuesto] )
+			DIVIDE ( [Desviación EBITDA], ABS ( [EBITDA presupuesto] ) )
 		formatString: 0.0%
 		displayFolder: Finanzas
 		lineageTag: a615ea88-d8e9-51ce-aabd-3fbe75199373
@@ -154,7 +155,7 @@ table _Medidas
 	measure 'Desviación favorable' =
 			SUMX (
 				VALUES ( dim_cuenta[cuenta] ),
-				VAR signo = MAX ( dim_cuenta[signo] )
+				VAR signo = CALCULATE ( MAX ( dim_cuenta[signo] ) )
 				VAR real  = signo * CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) )
 				VAR ppto  = CALCULATE ( SUM ( fact_presupuesto[importe_presupuesto] ) )
 				RETURN signo * ( real - ppto )
@@ -168,7 +169,7 @@ table _Medidas
 				ISINSCOPE ( dim_cuenta[grupo] ),
 				SUMX (
 					VALUES ( dim_cuenta[cuenta] ),
-					MAX ( dim_cuenta[signo] ) * CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) )
+					CALCULATE ( MAX ( dim_cuenta[signo] ) * SUM ( fact_contabilidad[importe_resultado] ) )
 				)
 			)
 		formatString: #,0
@@ -213,6 +214,332 @@ table _Medidas
 		formatString: #,0.00
 		displayFolder: Control
 		lineageTag: 523060a3-d4ca-5d07-8ea2-ae57b1381d94
+
+	measure 'Coste variable' =
+			SUM ( fact_ventas[coste_variable] )
+		formatString: #,0
+		displayFolder: Ventas
+		lineageTag: 522947c4-a4d6-5b48-acb3-55cc84102530
+
+	measure 'Margen de contribución' =
+			[Ventas netas] - [Coste variable]
+		formatString: #,0
+		displayFolder: Ventas
+		lineageTag: 0e358a97-7f1f-55aa-a17c-e8413522f591
+
+	measure 'Margen de contribución %' =
+			DIVIDE ( [Margen de contribución], [Ventas netas] )
+		formatString: 0.0%
+		displayFolder: Ventas
+		lineageTag: ee5be189-8f8a-5f57-917c-6a49fcd3e586
+
+	measure 'Unidades producidas' =
+			SUM ( fact_produccion[unidades_producidas] )
+		formatString: #,0
+		displayFolder: Costes
+		lineageTag: e2423e46-75ac-5fb3-9bba-709178caba48
+
+	measure 'Unidades rechazadas' =
+			SUM ( fact_produccion[unidades_rechazadas] )
+		formatString: #,0
+		displayFolder: Costes
+		lineageTag: e4c02e16-3341-52e7-88f3-218a2b4e1fe3
+
+	measure 'Unidades buenas' =
+			SUM ( fact_produccion[unidades_buenas] )
+		formatString: #,0
+		displayFolder: Costes
+		lineageTag: 6c886146-1e67-5352-a515-6b67da08be04
+
+	measure 'Tasa de rechazo %' =
+			DIVIDE ( [Unidades rechazadas], [Unidades producidas] )
+		formatString: 0.00%
+		displayFolder: Costes
+		lineageTag: 672bdf3c-500b-5676-a23a-d797d23feebc
+
+	measure 'Coste estándar producción' =
+			SUM ( fact_produccion[coste_estandar] )
+		formatString: #,0
+		displayFolder: Costes
+		lineageTag: 4166f4f6-b6dd-5bb0-99a8-97663ae6e8e1
+
+	measure 'Coste real producción' =
+			SUM ( fact_produccion[coste_real] )
+		formatString: #,0
+		displayFolder: Costes
+		lineageTag: ec8833b6-b58c-593a-a95e-ec33aec0c5cd
+
+	measure 'Coste real materia prima' =
+			SUM ( fact_produccion[real_materia_prima] )
+		formatString: #,0
+		displayFolder: Costes
+		lineageTag: ff08f175-744b-5ff4-b0b9-5536b7b2313b
+
+	measure 'Coste real mano de obra' =
+			SUM ( fact_produccion[real_mano_obra] )
+		formatString: #,0
+		displayFolder: Costes
+		lineageTag: 4cb8bc3c-b868-547b-b25a-b04cb8a8b077
+
+	measure 'Coste real energía' =
+			SUM ( fact_produccion[real_energia] )
+		formatString: #,0
+		displayFolder: Costes
+		lineageTag: 78e9c927-f34a-5666-833e-1c335627a066
+
+	measure 'Coste real amortización' =
+			SUM ( fact_produccion[real_amortizacion] )
+		formatString: #,0
+		displayFolder: Costes
+		lineageTag: c730f0a0-3b9d-5314-a8e3-c274075b3bfe
+
+	measure 'Coste por pieza estándar' =
+			DIVIDE ( [Coste estándar producción], [Unidades buenas] )
+		formatString: #,0.00
+		displayFolder: Costes
+		lineageTag: 44e5ec9c-47d4-5691-bfdd-7f967e833ec9
+
+	measure 'Coste por pieza real' =
+			DIVIDE ( [Coste real producción], [Unidades buenas] )
+		formatString: #,0.00
+		displayFolder: Costes
+		lineageTag: ec165be9-3ef9-5fe7-8dc8-a5e2f5ba9b6b
+
+	measure 'Desviación coste producción' =
+			[Coste real producción] - [Coste estándar producción]
+		formatString: #,0
+		displayFolder: Costes
+		lineageTag: 557d2b6d-5657-5020-a75d-6743287c952a
+
+	measure 'Desviación coste %' =
+			DIVIDE ( [Desviación coste producción], [Coste estándar producción] )
+		formatString: 0.0%
+		displayFolder: Costes
+		lineageTag: 52bb0981-d9fe-55c0-9d52-aed261dd5f66
+
+	measure 'Coste producción contabilidad' =
+			-CALCULATE (
+				SUM ( fact_contabilidad[importe_resultado] ),
+				dim_cuenta[cuenta] IN { "600", "640", "642", "628", "681" },
+				LEN ( fact_contabilidad[planta_id] ) > 0
+			)
+		formatString: #,0
+		displayFolder: Control
+		lineageTag: 4633f429-ae79-5c91-b0f1-d85ad92b1c5d
+
+	measure 'Diferencia coste producción - contabilidad' =
+			[Coste real producción] - [Coste producción contabilidad]
+		formatString: #,0.00
+		displayFolder: Control
+		lineageTag: c3b7d510-f817-5f37-a878-3563d5336f0f
+
+	measure 'Ventas netas vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Ventas netas año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación ventas %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: eff0de7c-0f5b-5d42-b3cb-0d8105e8761b
+
+	measure 'EBITDA real año anterior' =
+			CALCULATE ( [EBITDA real], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: #,0
+		displayFolder: Tiempo
+		lineageTag: ce91fddc-9a88-55b2-9bc9-c48d50a5813a
+
+	measure 'Variación EBITDA real %' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ), DIVIDE ( [EBITDA real] - [EBITDA real año anterior], ABS ( [EBITDA real año anterior] ) ) )
+		formatString: 0.0%
+		displayFolder: Tiempo
+		lineageTag: 0d955367-3b52-5b6a-9f67-5a0e537c3d9a
+
+	measure 'EBITDA real vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [EBITDA real año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación EBITDA real %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: acf17a1b-0681-581a-a2e5-2fa955642f43
+
+	measure 'Ingresos real año anterior' =
+			CALCULATE ( [Ingresos real], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: #,0
+		displayFolder: Tiempo
+		lineageTag: 60550c59-a21f-5910-9d6d-b085bd933104
+
+	measure 'Variación ingresos real %' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ), DIVIDE ( [Ingresos real] - [Ingresos real año anterior], ABS ( [Ingresos real año anterior] ) ) )
+		formatString: 0.0%
+		displayFolder: Tiempo
+		lineageTag: 9797092b-5ec6-50de-bd4e-d7b4f56ddc5f
+
+	measure 'Ingresos real vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Ingresos real año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación ingresos real %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: 4c46ad9a-827e-5064-acaa-9845d40d05f3
+
+	measure 'Entrada de pedidos año anterior' =
+			CALCULATE ( [Entrada de pedidos], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: #,0
+		displayFolder: Tiempo
+		lineageTag: 7d423b71-5e78-56be-91dc-da6c119b1cac
+
+	measure 'Variación entrada de pedidos %' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ), DIVIDE ( [Entrada de pedidos] - [Entrada de pedidos año anterior], ABS ( [Entrada de pedidos año anterior] ) ) )
+		formatString: 0.0%
+		displayFolder: Tiempo
+		lineageTag: 611b0cd8-ac78-5418-9d60-698a133e52f0
+
+	measure 'Entrada de pedidos vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Entrada de pedidos año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación entrada de pedidos %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: 3f38b0a0-8edf-5c52-9880-6a73280d0d78
+
+	measure 'Unidades producidas año anterior' =
+			CALCULATE ( [Unidades producidas], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: #,0
+		displayFolder: Tiempo
+		lineageTag: c2c6fe28-83fc-54cd-b2cf-4708824740e7
+
+	measure 'Variación unidades producidas %' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ), DIVIDE ( [Unidades producidas] - [Unidades producidas año anterior], ABS ( [Unidades producidas año anterior] ) ) )
+		formatString: 0.0%
+		displayFolder: Tiempo
+		lineageTag: 80d3b6d8-edae-5f3c-a463-1c8c55b3f17a
+
+	measure 'Unidades producidas vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Unidades producidas año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación unidades producidas %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: 54321ad1-f61f-5f2f-a2fd-600b1e4c9645
+
+	measure 'Margen bruto % año anterior' =
+			CALCULATE ( [Margen bruto %], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: 0.0%
+		displayFolder: Tiempo
+		lineageTag: c92389d7-7b02-5667-932f-0d48e63c5724
+
+	measure 'Variación margen bruto pp' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ) && NOT ISBLANK ( [Margen bruto % año anterior] ), ( [Margen bruto %] - [Margen bruto % año anterior] ) * 100 )
+		formatString: 0.0
+		displayFolder: Tiempo
+		lineageTag: f2600e2c-c063-5d10-8280-52eb8e11c067
+
+	measure 'Margen bruto % vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Margen bruto % año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación margen bruto pp], "+0.0;-0.0;0.0" ) & " pp frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: b6e041a4-2a22-588c-af67-1529d8ecf5a4
+
+	measure 'EBITDA % real año anterior' =
+			CALCULATE ( [EBITDA % real], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: 0.0%
+		displayFolder: Tiempo
+		lineageTag: d37208de-68ef-534a-950f-737f1e1a39d4
+
+	measure 'Variación EBITDA % real pp' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ) && NOT ISBLANK ( [EBITDA % real año anterior] ), ( [EBITDA % real] - [EBITDA % real año anterior] ) * 100 )
+		formatString: 0.0
+		displayFolder: Tiempo
+		lineageTag: 321dcc99-5d24-5a98-b77b-23199de12208
+
+	measure 'EBITDA % real vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [EBITDA % real año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación EBITDA % real pp], "+0.0;-0.0;0.0" ) & " pp frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: e81c228c-f347-522c-a1bb-d28d86d3a8fe
+
+	measure 'Peso exportación año anterior' =
+			CALCULATE ( [Peso exportación], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: 0.0%
+		displayFolder: Tiempo
+		lineageTag: 93a4203b-45ee-5489-8f3d-9dd8cc89937e
+
+	measure 'Variación peso exportación pp' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ) && NOT ISBLANK ( [Peso exportación año anterior] ), ( [Peso exportación] - [Peso exportación año anterior] ) * 100 )
+		formatString: 0.0
+		displayFolder: Tiempo
+		lineageTag: 2d00116b-d436-53eb-92c7-798784ec5819
+
+	measure 'Peso exportación vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Peso exportación año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación peso exportación pp], "+0.0;-0.0;0.0" ) & " pp frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: a2b0c1f2-1a22-51f7-9509-db9b0df790a6
+
+	measure 'Margen de contribución % año anterior' =
+			CALCULATE ( [Margen de contribución %], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: 0.0%
+		displayFolder: Tiempo
+		lineageTag: 42de8bfa-846a-5d11-923e-181d316ebf63
+
+	measure 'Variación margen de contribución pp' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ) && NOT ISBLANK ( [Margen de contribución % año anterior] ), ( [Margen de contribución %] - [Margen de contribución % año anterior] ) * 100 )
+		formatString: 0.0
+		displayFolder: Tiempo
+		lineageTag: 9529e546-7454-5a8c-8c5f-960f361d1840
+
+	measure 'Margen de contribución % vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Margen de contribución % año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación margen de contribución pp], "+0.0;-0.0;0.0" ) & " pp frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: 2fddb799-6e02-5d3e-87de-3a204878d175
+
+	measure 'Tasa de rechazo % año anterior' =
+			CALCULATE ( [Tasa de rechazo %], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: 0.00%
+		displayFolder: Tiempo
+		lineageTag: 866a9560-30e7-533b-8765-86d6c0a7e3db
+
+	measure 'Variación tasa de rechazo pp' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ) && NOT ISBLANK ( [Tasa de rechazo % año anterior] ), ( [Tasa de rechazo %] - [Tasa de rechazo % año anterior] ) * 100 )
+		formatString: 0.0
+		displayFolder: Tiempo
+		lineageTag: 3b7ee0e0-16e0-5efd-9d30-18225616c8a9
+
+	measure 'Tasa de rechazo % vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Tasa de rechazo % año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación tasa de rechazo pp], "+0.00;-0.00;0.00" ) & " pp frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: 0fd9e27f-c526-5380-96eb-43ef9f7f767b
 
 	column Columna
 		dataType: string

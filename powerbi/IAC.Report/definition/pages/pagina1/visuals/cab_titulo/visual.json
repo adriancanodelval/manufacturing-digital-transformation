@@ -2,12 +2,12 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "cab_titulo",
   "position": {
-    "x": 216,
-    "y": 4,
-    "z": 0,
-    "height": 42,
-    "width": 420,
-    "tabOrder": 0
+    "x": 290,
+    "y": 8,
+    "z": 1,
+    "height": 44,
+    "width": 340,
+    "tabOrder": 1
   },
   "visual": {
     "visualType": "textbox",
@@ -23,9 +23,9 @@
                     "value": "Control del modelo",
                     "textStyle": {
                       "fontFamily": "Segoe UI Semibold",
-                      "fontSize": "16pt",
+                      "fontSize": "15pt",
                       "fontWeight": "bold",
-                      "color": "#0F2A43"
+                      "color": "#13293D"
                     }
                   }
                 ]

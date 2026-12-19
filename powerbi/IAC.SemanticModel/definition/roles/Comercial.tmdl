@@ -1,0 +1,16 @@
+role Comercial
+	modelPermission: read
+
+	tablePermission dim_cliente = dim_cliente[cliente_id] IN CALCULATETABLE ( VALUES ( seguridad_cliente[cliente_id] ), seguridad_cliente[usuario] = USERPRINCIPALNAME () )
+
+	tablePermission seguridad_cliente = seguridad_cliente[usuario] = USERPRINCIPALNAME ()
+
+	tablePermission seguridad_planta = FALSE ()
+
+	tablePermission fact_contabilidad = FALSE ()
+
+	tablePermission fact_presupuesto = FALSE ()
+
+	tablePermission fact_produccion = FALSE ()
+
+	annotation PBI_Id = 36cde6b1f3315622b70259056b22da87
