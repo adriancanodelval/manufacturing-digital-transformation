@@ -60,6 +60,9 @@ Pasar de una madurez media de **1,8 a 3,6** en 18 meses, con una plataforma de d
 - **Previsión de demanda** por cliente y referencia, con histórico y pedidos abiertos.
 - Integración de QMS: no conformidades y reclamaciones ligadas a pedido y cliente.
 - **Coste de no calidad** en euros dentro del informe de margen.
+
+  > Avance (2026-12-22): no conformidades, reclamaciones, PPM y coste de no calidad hechos con datos sintéticos. Faltan la previsión de demanda y los indicadores de compras.
+
 - Primeros indicadores de planificación de compras.
 
 **Hito**: la previsión de demanda se usa en la reunión mensual de planificación.

@@ -74,3 +74,43 @@ relationship a5332570-23b4-52ed-9207-4e1a85625644
 relationship bb065c79-0dde-5275-947f-1008a6d0fad1
 	fromColumn: fact_produccion.planta_id
 	toColumn: dim_planta.planta_id
+
+relationship 13c448f3-da85-57b9-bbae-f1d3c83b165e
+	fromColumn: fact_no_conformidades.fecha_deteccion
+	toColumn: dim_fecha.fecha
+
+relationship 0858e873-17dc-55a7-ae6a-6b4936ef4cdb
+	fromColumn: fact_no_conformidades.cliente_sk
+	toColumn: dim_cliente.cliente_sk
+
+relationship 228b4c0c-4605-5cbb-b58c-c000919c99ca
+	fromColumn: fact_no_conformidades.articulo_sk
+	toColumn: dim_articulo.articulo_sk
+
+relationship 73d4084c-97ff-5b9c-ba25-322358de4c0c
+	fromColumn: fact_no_conformidades.planta_id
+	toColumn: dim_planta.planta_id
+
+relationship 5520dcb5-c211-5480-9ba3-7fc237eb13a6
+	fromColumn: fact_no_conformidades.defecto_id
+	toColumn: dim_defecto.defecto_id
+
+relationship 66ebbf37-73cb-5473-aa7e-63055f7bd596
+	fromColumn: fact_reclamaciones.fecha_reclamacion
+	toColumn: dim_fecha.fecha
+
+relationship 8e04575f-8335-5ece-be8d-7cd4691c4772
+	fromColumn: fact_reclamaciones.cliente_sk
+	toColumn: dim_cliente.cliente_sk
+
+relationship 10c8ba70-21c4-5d43-94ee-c78b6c0f2d28
+	fromColumn: fact_reclamaciones.articulo_sk
+	toColumn: dim_articulo.articulo_sk
+
+relationship 98cd0a8e-d836-583c-8837-15c560398d6f
+	fromColumn: fact_reclamaciones.planta_id
+	toColumn: dim_planta.planta_id
+
+relationship 24c976b2-135f-540e-aba5-3091413dd019
+	fromColumn: fact_reclamaciones.defecto_id
+	toColumn: dim_defecto.defecto_id

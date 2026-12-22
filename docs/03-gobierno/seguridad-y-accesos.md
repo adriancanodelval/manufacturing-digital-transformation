@@ -126,4 +126,6 @@ Los datos de plantilla, fichajes y absentismo siguen el RGPD:
 
 1. ¿Los comerciales ven el margen de sus clientes o solo las ventas?
 2. ¿Quién es el delegado de protección de datos de IAC?
-3. ¿Se aplica seguridad por filas desde la fase 1 o desde la fase 2?
+3. ¿Los jefes de planta ven no conformidades y reclamaciones de su planta con el nombre del cliente? La matriz les da calidad pero no clientes. Hoy el modelo se queda en lo más restrictivo: no ven ninguna de las dos.
+4. ¿Se crea un rol para `GD_Calidad`? El PPM necesita las piezas entregadas, que están en `fact_ventas` junto a los importes.
+5. ¿Se aplica seguridad por filas desde la fase 1 o desde la fase 2?
