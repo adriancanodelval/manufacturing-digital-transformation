@@ -1,0 +1,9 @@
+defecto_id,defecto,categoria
+DEF-01,Fuera de cota,Dimensional
+DEF-02,Rebaba,Acabado
+DEF-03,Rugosidad excesiva,Acabado
+DEF-04,Poro o grieta de material,Material
+DEF-05,Soldadura defectuosa,Proceso
+DEF-06,Deformación de estampación,Proceso
+DEF-07,Golpe o daño de transporte,Logística
+DEF-08,Pieza mezclada o mal etiquetada,Logística

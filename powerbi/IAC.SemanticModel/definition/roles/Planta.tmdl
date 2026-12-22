@@ -7,8 +7,6 @@ role Planta
 
 	tablePermission seguridad_cliente = FALSE ()
 
-	tablePermission dim_cliente = FALSE ()
-
 	tablePermission fact_ventas = FALSE ()
 
 	tablePermission fact_pedidos = FALSE ()
@@ -16,5 +14,13 @@ role Planta
 	tablePermission fact_contabilidad = FALSE ()
 
 	tablePermission fact_presupuesto = FALSE ()
+
+	tablePermission dim_cliente
+
+		columnPermission condiciones_pago_dias
+			metadataPermission: none
+
+		columnPermission descuento_pct
+			metadataPermission: none
 
 	annotation PBI_Id = 34f2a66cdccf5b399f5eee667b59538b

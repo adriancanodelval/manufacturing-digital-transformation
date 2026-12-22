@@ -10,6 +10,9 @@ Qué hace con cada tabla:
   y el centro de coste existan. Lo que falla va a su cuarentena.
 - escandallos y producción: comprueban componentes, unidades y que el artículo y
   la planta existan. Lo que falla va a su cuarentena.
+- no conformidades y reclamaciones (QMS): normalizan fechas y códigos y comprueban
+  que el pedido, el cliente, el artículo y el defecto existan. Lo que falla va a
+  su cuarentena.
 - asignaciones de clientes y plantas (seguridad por filas): normalizan el usuario
   y comprueban que el cliente o la planta existan.
 - Cada regla deja un registro en la tabla dq_resultados.
@@ -510,6 +513,161 @@ def transformar_produccion(spark, cfg: Config, dq: RegistroCalidad, articulos: D
 
 
 # --------------------------------------------------------------------------- #
+# Calidad (QMS): no conformidades y reclamaciones
+# --------------------------------------------------------------------------- #
+DISPOSICIONES = ["CHATARRA", "RETRABAJO"]
+ESTADOS_RECLAMACION = ["ABIERTA", "ACEPTADA", "RECHAZADA"]
+
+
+def transformar_defectos(spark, cfg: Config) -> DataFrame:
+    b = ultimo_lote(spark, cfg, "dim_defecto")
+    return b.select(F.upper(F.trim("defecto_id")).alias("defecto_id"),
+                    F.trim("descripcion").alias("descripcion"),
+                    F.trim("categoria").alias("categoria"))
+
+
+def lineas_conocidas(pedidos: DataFrame, cuarentena_pedidos: DataFrame) -> DataFrame:
+    """Líneas de pedido que existen en el ERP, con su cliente.
+
+    Incluye las que están en cuarentena: una cantidad mal grabada en el pedido
+    no invalida la reclamación que lo cita. Si el cliente del pedido no se
+    conoce, queda nulo y no se compara.
+    """
+    columnas = ["pedido_id", F.col("linea").alias("linea_pedido"),
+                F.col("cliente_id").alias("_cliente_pedido")]
+    return (pedidos.select(*columnas).unionByName(cuarentena_pedidos.select(*columnas))
+            .withColumn("_ped_ok", F.lit(1)))
+
+
+def _claves_calidad(df: DataFrame, mapa_clientes: DataFrame, articulos: DataFrame,
+                    plantas: DataFrame, defectos: DataFrame, lineas: DataFrame) -> DataFrame:
+    """Cliente definitivo y marcas de existencia de cada clave."""
+    return (df.join(mapa_clientes, "cliente_id_origen", "left")
+              .join(articulos.select("articulo_id").distinct().withColumn("_art_ok", F.lit(1)),
+                    "articulo_id", "left")
+              .join(plantas.select("planta_id").withColumn("_pl_ok", F.lit(1)), "planta_id", "left")
+              .join(defectos.select("defecto_id").withColumn("_def_ok", F.lit(1)),
+                    "defecto_id", "left")
+              .join(lineas, ["pedido_id", "linea_pedido"], "left"))
+
+
+def _motivo_claves(motivo: F.Column) -> F.Column:
+    """Añade a los motivos propios de la tabla los de claves que no existen."""
+    return (motivo.when(F.col("_ped_ok").isNull(), "pedido_huerfano")
+                  .when(F.col("cliente_id").isNull(), "cliente_huerfano")
+                  .when(F.col("cliente_id") != F.col("_cliente_pedido"),
+                        "cliente_distinto_del_pedido")
+                  .when(F.col("_art_ok").isNull(), "articulo_huerfano")
+                  .when(F.col("_pl_ok").isNull(), "planta_huerfana")
+                  .when(F.col("_def_ok").isNull(), "defecto_huerfano"))
+
+
+REGLAS_CLAVES = ["pedido_huerfano", "cliente_huerfano", "cliente_distinto_del_pedido",
+                 "articulo_huerfano", "planta_huerfana", "defecto_huerfano"]
+
+
+def _formatos_calidad(dq: RegistroCalidad, tabla: str, b: DataFrame, n: int, fecha: str) -> None:
+    """Anota las correcciones de formato comunes a las dos tablas."""
+    dq.anota(tabla, "formato_fecha", n, b.filter(F.col(fecha).contains("/")).count(),
+             "convertida a aaaa-mm-dd")
+    dq.anota(tabla, "formato_defecto", n,
+             b.filter(F.col("defecto_id") != F.upper(F.trim("defecto_id"))).count(),
+             "pasado a mayúsculas sin espacios")
+
+
+def transformar_no_conformidades(spark, cfg: Config, dq: RegistroCalidad, mapa_clientes: DataFrame,
+                                 articulos: DataFrame, plantas: DataFrame, defectos: DataFrame,
+                                 lineas: DataFrame):
+    """No conformidades internas: chatarra y retrabajo, ligadas a pedido y cliente."""
+    b = ultimo_lote(spark, cfg, "no_conformidades")
+    n = b.count()
+    _formatos_calidad(dq, "no_conformidades", b, n, "fecha_deteccion")
+    df = b.select(
+        F.trim("nc_id").alias("nc_id"),
+        _fecha_multiformato("fecha_deteccion").alias("fecha_deteccion"),
+        F.trim("planta_id").alias("planta_id"),
+        F.upper(F.trim("articulo_id")).alias("articulo_id"),
+        F.trim("pedido_id").alias("pedido_id"),
+        F.col("linea_pedido").cast("int").alias("linea_pedido"),
+        F.upper(F.trim("cliente_id")).alias("cliente_id_origen"),
+        F.upper(F.trim("defecto_id")).alias("defecto_id"),
+        F.upper(F.trim("disposicion")).alias("disposicion"),
+        F.col("unidades_afectadas").cast("int").alias("unidades_afectadas"),
+        F.col("coste_retrabajo").cast("double").alias("coste_retrabajo"),
+        _fecha_multiformato("fecha_cierre").alias("fecha_cierre"),
+    )
+    df = _claves_calidad(df, mapa_clientes, articulos, plantas, defectos, lineas)
+    motivo = (F.when(F.col("fecha_deteccion").isNull(), "fecha_invalida")
+               .when(F.col("unidades_afectadas").isNull() | (F.col("unidades_afectadas") <= 0),
+                     "unidades_invalidas")
+               .when(F.col("coste_retrabajo").isNull() | (F.col("coste_retrabajo") < 0),
+                     "coste_invalido")
+               .when(F.col("disposicion").isNull() | ~F.col("disposicion").isin(DISPOSICIONES),
+                     "disposicion_desconocida")
+               .when(F.col("fecha_cierre") < F.col("fecha_deteccion"), "cierre_anterior"))
+    df = df.withColumn("_motivo", _motivo_claves(motivo))
+    _anota_motivos(dq, "no_conformidades", df,
+                   ["fecha_invalida", "unidades_invalidas", "coste_invalido",
+                    "disposicion_desconocida", "cierre_anterior", *REGLAS_CLAVES])
+    cuarentena = df.filter(F.col("_motivo").isNotNull()).withColumn("lote", F.lit(cfg.lote))
+    validas = _descarta_repetidas(dq, "no_conformidades", df.filter(F.col("_motivo").isNull()),
+                                  ["nc_id"], n, "fecha_deteccion")
+    return validas.select("nc_id", "fecha_deteccion", "fecha_cierre", "planta_id", "articulo_id",
+                          "pedido_id", "linea_pedido", "cliente_id", "defecto_id", "disposicion",
+                          "unidades_afectadas", "coste_retrabajo"), cuarentena
+
+
+def transformar_reclamaciones(spark, cfg: Config, dq: RegistroCalidad, mapa_clientes: DataFrame,
+                              articulos: DataFrame, plantas: DataFrame, defectos: DataFrame,
+                              lineas: DataFrame):
+    """Reclamaciones de cliente sobre líneas de pedido entregadas."""
+    b = ultimo_lote(spark, cfg, "reclamaciones")
+    n = b.count()
+    _formatos_calidad(dq, "reclamaciones", b, n, "fecha_reclamacion")
+    df = b.select(
+        F.trim("reclamacion_id").alias("reclamacion_id"),
+        _fecha_multiformato("fecha_reclamacion").alias("fecha_reclamacion"),
+        F.upper(F.trim("cliente_id")).alias("cliente_id_origen"),
+        F.trim("pedido_id").alias("pedido_id"),
+        F.col("linea_pedido").cast("int").alias("linea_pedido"),
+        F.trim("factura_id").alias("factura_id"),
+        F.upper(F.trim("articulo_id")).alias("articulo_id"),
+        F.trim("planta_id").alias("planta_id"),
+        F.upper(F.trim("defecto_id")).alias("defecto_id"),
+        F.col("unidades_reclamadas").cast("int").alias("unidades_reclamadas"),
+        F.col("unidades_defectuosas").cast("int").alias("unidades_defectuosas"),
+        F.upper(F.trim("estado")).alias("estado"),
+        _fecha_multiformato("fecha_cierre").alias("fecha_cierre"),
+        F.col("coste_logistica").cast("double").alias("coste_logistica"),
+        F.col("cargo_cliente").cast("double").alias("cargo_cliente"),
+    )
+    df = _claves_calidad(df, mapa_clientes, articulos, plantas, defectos, lineas)
+    motivo = (F.when(F.col("fecha_reclamacion").isNull(), "fecha_invalida")
+               .when(F.col("unidades_reclamadas").isNull() | F.col("unidades_defectuosas").isNull()
+                     | (F.col("unidades_reclamadas") <= 0) | (F.col("unidades_defectuosas") < 0),
+                     "unidades_invalidas")
+               .when(F.col("unidades_defectuosas") > F.col("unidades_reclamadas"),
+                     "defectuosas_mayor_que_reclamadas")
+               .when(F.col("coste_logistica").isNull() | F.col("cargo_cliente").isNull()
+                     | (F.col("coste_logistica") < 0) | (F.col("cargo_cliente") < 0),
+                     "coste_invalido")
+               .when(F.col("estado").isNull() | ~F.col("estado").isin(ESTADOS_RECLAMACION),
+                     "estado_desconocido")
+               .when(F.col("fecha_cierre") < F.col("fecha_reclamacion"), "cierre_anterior"))
+    df = df.withColumn("_motivo", _motivo_claves(motivo))
+    _anota_motivos(dq, "reclamaciones", df,
+                   ["fecha_invalida", "unidades_invalidas", "defectuosas_mayor_que_reclamadas",
+                    "coste_invalido", "estado_desconocido", "cierre_anterior", *REGLAS_CLAVES])
+    cuarentena = df.filter(F.col("_motivo").isNotNull()).withColumn("lote", F.lit(cfg.lote))
+    validas = _descarta_repetidas(dq, "reclamaciones", df.filter(F.col("_motivo").isNull()),
+                                  ["reclamacion_id"], n, "fecha_reclamacion")
+    return validas.select("reclamacion_id", "fecha_reclamacion", "fecha_cierre", "estado",
+                          "planta_id", "articulo_id", "pedido_id", "linea_pedido", "factura_id",
+                          "cliente_id", "defecto_id", "unidades_reclamadas",
+                          "unidades_defectuosas", "coste_logistica", "cargo_cliente"), cuarentena
+
+
+# --------------------------------------------------------------------------- #
 # Seguridad por filas: qué clientes y qué plantas ve cada usuario
 # --------------------------------------------------------------------------- #
 def _usuario(columna: str) -> F.Column:
@@ -592,6 +750,12 @@ def ejecutar(spark: SparkSession, cfg: Config) -> dict[str, int]:
     produccion, cuarentena_prod = transformar_produccion(spark, cfg, dq, articulos, plantas)
     asig_cli, cuarentena_asig_cli = transformar_asignacion_clientes(spark, cfg, dq, mapa)
     asig_pla, cuarentena_asig_pla = transformar_asignacion_plantas(spark, cfg, dq, plantas)
+    defectos = transformar_defectos(spark, cfg)
+    lineas = lineas_conocidas(pedidos, cuarentena_ped)
+    no_conf, cuarentena_nc = transformar_no_conformidades(
+        spark, cfg, dq, mapa, articulos, plantas, defectos, lineas)
+    reclam, cuarentena_rec = transformar_reclamaciones(
+        spark, cfg, dq, mapa, articulos, plantas, defectos, lineas)
 
     tablas = {
         "clientes": clientes,
@@ -608,6 +772,9 @@ def ejecutar(spark: SparkSession, cfg: Config) -> dict[str, int]:
         "produccion": produccion,
         "asignacion_clientes": asig_cli,
         "asignacion_plantas": asig_pla,
+        "defectos": defectos,
+        "no_conformidades": no_conf,
+        "reclamaciones": reclam,
     }
     for nombre, df in tablas.items():
         _guardar(df, cfg, nombre)
@@ -617,7 +784,9 @@ def ejecutar(spark: SparkSession, cfg: Config) -> dict[str, int]:
                    "cuarentena_escandallos": cuarentena_esc,
                    "cuarentena_produccion": cuarentena_prod,
                    "cuarentena_asignacion_clientes": cuarentena_asig_cli,
-                   "cuarentena_asignacion_plantas": cuarentena_asig_pla}
+                   "cuarentena_asignacion_plantas": cuarentena_asig_pla,
+                   "cuarentena_no_conformidades": cuarentena_nc,
+                   "cuarentena_reclamaciones": cuarentena_rec}
     for nombre, df in cuarentenas.items():
         _guardar(df, cfg, nombre)
     # El registro de calidad conserva el histórico de todos los lotes.

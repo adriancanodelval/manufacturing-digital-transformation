@@ -1,0 +1,31 @@
+table dim_defecto
+	lineageTag: cee8b8bd-8c55-50a5-99b6-fd6021440d2f
+
+	column defecto_id
+		dataType: string
+		isHidden
+		lineageTag: 140fe1c4-1832-5413-b17d-8c72edea78e1
+		summarizeBy: none
+		sourceColumn: defecto_id
+
+	column defecto
+		dataType: string
+		lineageTag: 42e2e5c4-2bd1-5db8-a866-6fbfc0542165
+		summarizeBy: none
+		sourceColumn: defecto
+
+	column categoria
+		dataType: string
+		lineageTag: 070ada46-f611-532c-9ab9-8739691a6f3c
+		summarizeBy: none
+		sourceColumn: categoria
+
+	partition dim_defecto = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "dim_defecto.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"defecto_id", type text}, {"defecto", type text}, {"categoria", type text}}, "en-US")
+				in
+				    Tipos

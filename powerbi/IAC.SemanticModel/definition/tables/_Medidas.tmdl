@@ -333,6 +333,84 @@ table _Medidas
 		displayFolder: Control
 		lineageTag: c3b7d510-f817-5f37-a878-3563d5336f0f
 
+	measure 'Piezas entregadas' =
+			CALCULATE ( SUM ( fact_ventas[cantidad] ), fact_ventas[tipo_doc] = "FACTURA" )
+		formatString: #,0
+		displayFolder: Calidad
+		lineageTag: 47cb79e8-89f5-5181-b0bf-2c5631af4801
+
+	measure 'Piezas defectuosas cliente' =
+			SUM ( fact_reclamaciones[unidades_defectuosas] )
+		formatString: #,0
+		displayFolder: Calidad
+		lineageTag: 1a316747-5aba-5271-8385-94e999945aa1
+
+	measure 'PPM de cliente' =
+			IF (
+				NOT ISEMPTY ( ALL ( fact_reclamaciones ) ),
+				DIVIDE ( [Piezas defectuosas cliente] + 0, [Piezas entregadas] ) * 1000000
+			)
+		formatString: #,0
+		displayFolder: Calidad
+		lineageTag: 308df9ff-cfb9-54e5-bf1d-7e634f6a95f2
+
+	measure 'Reclamaciones' =
+			COUNTROWS ( fact_reclamaciones )
+		formatString: #,0
+		displayFolder: Calidad
+		lineageTag: f2f44069-883e-599a-a6c9-124d47e0d200
+
+	measure 'Reclamaciones abiertas' =
+			IF (
+				NOT ISEMPTY ( ALL ( fact_reclamaciones ) ),
+				CALCULATE ( [Reclamaciones], fact_reclamaciones[estado] = "ABIERTA" ) + 0
+			)
+		formatString: #,0
+		displayFolder: Calidad
+		lineageTag: 909cf5d0-580e-51e0-88e5-455de1d8964f
+
+	measure 'No conformidades' =
+			COUNTROWS ( fact_no_conformidades )
+		formatString: #,0
+		displayFolder: Calidad
+		lineageTag: c0528a31-50e5-53cb-a4f9-737148e1a52a
+
+	measure 'Coste de chatarra' =
+			SUM ( fact_no_conformidades[coste_chatarra] )
+		formatString: #,0
+		displayFolder: Calidad
+		lineageTag: 08346081-2754-51cd-b412-9c9a536a966a
+
+	measure 'Coste de retrabajo' =
+			SUM ( fact_no_conformidades[coste_retrabajo] )
+		formatString: #,0
+		displayFolder: Calidad
+		lineageTag: 8c00a846-6c7d-53e6-90d6-57b1b45dd1e2
+
+	measure 'Coste de reclamaciones' =
+			SUM ( fact_reclamaciones[coste_reclamacion] )
+		formatString: #,0
+		displayFolder: Calidad
+		lineageTag: da0e1368-1140-5b73-bdbc-3bd0c86a6cc9
+
+	measure 'Coste de no calidad' =
+			[Coste de chatarra] + [Coste de retrabajo] + [Coste de reclamaciones]
+		formatString: #,0
+		displayFolder: Calidad
+		lineageTag: ad6c7383-e711-5534-92db-dfe90a8cef9e
+
+	measure 'Coste de no calidad %' =
+			DIVIDE ( [Coste de no calidad], [Ventas netas] )
+		formatString: 0.00%
+		displayFolder: Calidad
+		lineageTag: 97898fa9-009b-5534-9e6f-18a6a81179d0
+
+	measure 'Diferencia chatarra - rechazo' =
+			SUM ( fact_no_conformidades[unidades_chatarra] ) - [Unidades rechazadas]
+		formatString: #,0
+		displayFolder: Control
+		lineageTag: 5de726f3-456f-5e8b-89e6-f724ad34d72d
+
 	measure 'Ventas netas vs año anterior' =
 			SWITCH (
 				TRUE (),
@@ -540,6 +618,94 @@ table _Medidas
 			)
 		displayFolder: Tiempo
 		lineageTag: 0fd9e27f-c526-5380-96eb-43ef9f7f767b
+
+	measure 'PPM de cliente año anterior' =
+			CALCULATE ( [PPM de cliente], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: #,0
+		displayFolder: Tiempo
+		lineageTag: 063caf5a-ae3c-5155-be92-9a6c607da555
+
+	measure 'Variación PPM de cliente %' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ), DIVIDE ( [PPM de cliente] - [PPM de cliente año anterior], ABS ( [PPM de cliente año anterior] ) ) )
+		formatString: 0.0%
+		displayFolder: Tiempo
+		lineageTag: 78db35e3-f832-5ce9-8666-c6bcddd247bb
+
+	measure 'PPM de cliente vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [PPM de cliente año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación PPM de cliente %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: c641d640-b43b-56f5-b4fe-7138a0004b41
+
+	measure 'Reclamaciones año anterior' =
+			CALCULATE ( [Reclamaciones], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: #,0
+		displayFolder: Tiempo
+		lineageTag: 05f06d2f-a660-5868-89ed-c5babce563a6
+
+	measure 'Variación reclamaciones %' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ), DIVIDE ( [Reclamaciones] - [Reclamaciones año anterior], ABS ( [Reclamaciones año anterior] ) ) )
+		formatString: 0.0%
+		displayFolder: Tiempo
+		lineageTag: a80691cf-b57f-5549-b29a-7c08e20a2b82
+
+	measure 'Reclamaciones vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Reclamaciones año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación reclamaciones %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: eaad62ff-f89e-5d12-b89a-32fb8c89446f
+
+	measure 'Coste de no calidad año anterior' =
+			CALCULATE ( [Coste de no calidad], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: #,0
+		displayFolder: Tiempo
+		lineageTag: 564cf06e-f6a3-50bc-8895-4ae153eae4c9
+
+	measure 'Variación coste de no calidad %' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ), DIVIDE ( [Coste de no calidad] - [Coste de no calidad año anterior], ABS ( [Coste de no calidad año anterior] ) ) )
+		formatString: 0.0%
+		displayFolder: Tiempo
+		lineageTag: e67a7deb-4160-5733-be00-69da3cd49a4b
+
+	measure 'Coste de no calidad vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Coste de no calidad año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación coste de no calidad %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: 2aa102cc-403c-53b9-8919-6cf45fdb8591
+
+	measure 'Coste de no calidad % año anterior' =
+			CALCULATE ( [Coste de no calidad %], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: 0.00%
+		displayFolder: Tiempo
+		lineageTag: d6355e82-d96e-57e1-a115-e472f35b4f2a
+
+	measure 'Variación coste de no calidad pp' =
+			IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ) && NOT ISBLANK ( [Coste de no calidad % año anterior] ), ( [Coste de no calidad %] - [Coste de no calidad % año anterior] ) * 100 )
+		formatString: 0.0
+		displayFolder: Tiempo
+		lineageTag: 00a5f4df-ecc1-54d5-b5d7-a4aae67e4dda
+
+	measure 'Coste de no calidad % vs año anterior' =
+			SWITCH (
+				TRUE (),
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Coste de no calidad % año anterior] ), "Sin datos del año anterior",
+				FORMAT ( [Variación coste de no calidad pp], "+0.00;-0.00;0.00" ) & " pp frente al año anterior"
+			)
+		displayFolder: Tiempo
+		lineageTag: e8bc8d60-2573-5b8d-bc89-aa7c595a68d5
 
 	column Columna
 		dataType: string
