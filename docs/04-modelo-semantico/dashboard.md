@@ -2,7 +2,7 @@
 
 Informe de Power BI sobre el [modelo semántico](modelo-semantico.md). Está en [`powerbi/`](../../powerbi/LEEME.md) y se abre con `powerbi/IAC.pbip`.
 
-> **Estado.** El diseño actual está generado pero **sin abrir en Power BI Desktop**: se ha validado contra los esquemas de Microsoft y con una simulación en imagen. Con el diseño anterior, las siete páginas cargaron en Desktop sin errores. Las cifras no cambian con el rediseño (ver las pruebas del [modelo semántico](modelo-semantico.md#6-pruebas-previstas)).
+> **Estado.** *Resumen ejecutivo* y *Comercial* se han abierto en Power BI Desktop con el diseño actual. Faltan las otras cinco páginas. Las cifras no cambian con el rediseño (ver las pruebas del [modelo semántico](modelo-semantico.md#6-pruebas-previstas)).
 
 ## Para quién es
 
@@ -64,6 +64,6 @@ Para probar cambios de datos antes de fusionarlos en `main`, se puede generar un
 
 ## Pendiente
 
-- Abrir en Power BI Desktop las siete páginas con el diseño nuevo.
+- Abrir en Power BI Desktop las otras cinco páginas con el diseño nuevo.
 - Probar los roles de seguridad con usuarios reales en el servicio de Power BI.
 - Seguridad a nivel de objeto para ocultar márgenes y costes a los comerciales, cuando se decida si pueden verlos.

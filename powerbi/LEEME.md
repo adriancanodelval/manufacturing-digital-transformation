@@ -6,7 +6,8 @@ Los datos son sintéticos.
 
 ## Cómo abrirlo
 
-1. Descarga o clona el repositorio.
+1. Clona el repositorio, o descárgalo en una carpeta nueva. Si lo copias encima de una versión anterior, Power BI
+   sigue mostrando los elementos antiguos que ya no existen en el proyecto.
 2. Abre `powerbi/IAC.pbip` con Power BI Desktop. Hace falta una versión reciente con la
    función de proyectos de Power BI (PBIP) activada en *Archivo → Opciones → Características en versión preliminar*.
 3. Si Power BI pide credenciales para la fuente web, elige **Anónimo**. Los datos son públicos.
