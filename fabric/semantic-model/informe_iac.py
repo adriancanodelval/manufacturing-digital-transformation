@@ -1,4 +1,4 @@
-"""Informe de Power BI de IAC: tema corporativo y seis páginas, solo con visuales nativos.
+"""Informe de Power BI de IAC: tema corporativo y siete páginas, solo con visuales nativos.
 
 Lo usa generar_proyecto.py. Cada función devuelve el JSON de un fichero del
 formato PBIR (carpeta IAC.Report/definition).
@@ -123,7 +123,7 @@ X0, ANCHO_C = MARGEN, 1280 - 2 * MARGEN   # área de contenido (x inicial, ancho
 ALTO_CABECERA = 84
 Y0, Y_FIN = 144, 704                       # inicio y final del contenido
 PAGINAS_MENU = ["Resumen ejecutivo", "Comercial", "Finanzas", "Costes y producción",
-                "Calidad del dato", "Control del modelo"]
+                "Calidad y reclamaciones", "Calidad del dato", "Control del modelo"]
 
 
 def _sin_caja() -> dict:
@@ -358,6 +358,28 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
                 ["Margen de contribución %"], orden=_orden("Margen de contribución %")),
     ]
 
+    # Calidad y reclamaciones
+    k, y = _tarjetas("kpi", [_vs("PPM de cliente"), _vs("Reclamaciones"), "Reclamaciones abiertas",
+                             _vs("Coste de no calidad"), _vs("Coste de no calidad %")], 5)
+    (y1, h1), (y2, h2) = _filas(y, 1, 1)
+    (xa, wa), (xb, wb) = _cols(1, 1)
+    (xc, wc), (xd, wd) = _cols(3, 7)
+    no_calidad = [
+        *cabecera("Calidad y reclamaciones", "PPM de cliente y coste de no calidad"),
+        *segmentadores([seg_anio, seg_planta, ("seg_familia", "dim_articulo", "familia", "Familia")]), *k,
+        grafico("ppm_mes", "lineChart", xa, y1, wa, h1, "PPM de cliente por mes",
+                mes, ["PPM de cliente"]),
+        grafico("coste_mes", "columnChart", xb, y1, wb, h1, "Coste de no calidad por mes",
+                mes, ["Coste de chatarra", "Coste de retrabajo", "Coste de reclamaciones"]),
+        grafico("coste_defecto", "clusteredBarChart", xc, y2, wc, h2, "Coste de no calidad por defecto",
+                col("dim_defecto", "defecto"), ["Coste de no calidad"], orden=_orden("Coste de no calidad")),
+        tabla("clientes", xd, y2, wd, h2, "Calidad y margen por cliente",
+              [col("dim_cliente", "nombre")],
+              ["Ventas netas", "Margen bruto %", "PPM de cliente", "Reclamaciones",
+               "Coste de reclamaciones", "Coste de no calidad", "Coste de no calidad %"],
+              orden=_orden("Coste de no calidad")),
+    ]
+
     # Calidad del dato
     k, y = _tarjetas("kpi", ["Reglas evaluadas", "Reglas con incidencias", "Filas afectadas",
                              "Filas en cuarentena"], 4)
@@ -381,7 +403,8 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
         tabla("kpi_anuales", X0, y1, ANCHO_C, h1, "Indicadores por año", [col("dim_fecha", "anio")],
               ["Ventas netas", "Margen bruto %", "Margen de contribución %", "Peso exportación",
                "Entrada de pedidos", "Book-to-bill", "EBITDA real", "EBITDA % real",
-               "Desviación EBITDA %", "Tasa de rechazo %", "Desviación coste %"]),
+               "Desviación EBITDA %", "Tasa de rechazo %", "Desviación coste %",
+               "PPM de cliente", "Coste de no calidad %", "Diferencia chatarra - rechazo"]),
         tabla("control_mensual", xa, y2, wa, h2, "Conciliación mensual contabilidad y ventas",
               [col("dim_fecha", "anio"), col("dim_fecha", "mes")],
               ["Ventas netas", "Ingresos real", "Diferencia contabilidad - ventas"]),
@@ -393,6 +416,7 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
     ]
     return [("resumen", "Resumen ejecutivo", resumen), ("comercial", "Comercial", comercial),
             ("finanzas", "Finanzas", finanzas), ("costes", "Costes y producción", costes),
+            ("no_calidad", "Calidad y reclamaciones", no_calidad),
             ("calidad", "Calidad del dato", calidad),
             ("pagina1", "Control del modelo", control)]
 
