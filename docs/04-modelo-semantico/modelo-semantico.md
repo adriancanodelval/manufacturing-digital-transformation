@@ -2,7 +2,7 @@
 
 Empresa: Industrial Automotive Components, S.A. (IAC). Parte de las tablas gold descritas en [fabric/README](../../fabric/README.md). Las definiciones de los KPIs vienen del [glosario](../03-gobierno/glosario-kpis.md) y los permisos de [seguridad y accesos](../03-gobierno/seguridad-y-accesos.md).
 
-> **Estado.** El modelo está generado como proyecto de Power BI en [`powerbi/`](../../powerbi/LEEME.md) y se ha probado en Power BI Desktop, **salvo la parte de calidad (fase 3)**, que está generada pero sin abrir en Desktop. Las demás medidas del apartado 6 se han comparado, con consultas DAX contra el modelo cargado, con un cálculo independiente en pandas sobre los mismos CSV, y coinciden. Los roles `Comercial` y `Planta` están implementados y probados con usuarios que no tienen asignación. Falta probarlos con usuarios reales de Entra en el servicio. El informe está descrito en [dashboard](dashboard.md).
+> **Estado.** El modelo está generado como proyecto de Power BI en [`powerbi/`](../../powerbi/LEEME.md) y se ha probado en Power BI Desktop, también la página de calidad (fase 3), de la que se han comprobado los totales. Quedan marcadas en el apartado 6 las cifras de calidad por año y por planta, que no se han abierto en Desktop. Las demás medidas del apartado 6 se han comparado, con consultas DAX contra el modelo cargado, con un cálculo independiente en pandas sobre los mismos CSV, y coinciden. Los roles `Comercial` y `Planta` están implementados y probados con usuarios que no tienen asignación. Falta probarlos con usuarios reales de Entra en el servicio. El informe está descrito en [dashboard](dashboard.md).
 
 ## 1. Qué es y para qué sirve
 
@@ -166,10 +166,12 @@ IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterio
 
 EBITDA real vs año anterior =
 SWITCH ( TRUE (),
-    NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-    ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [EBITDA real año anterior] ), "Sin datos del año anterior",
-    FORMAT ( [Variación EBITDA real %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior" )
+    NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+    ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [EBITDA real año anterior] ), "Sin año anterior",
+    FORMAT ( ROUND ( [Variación EBITDA real %], 3 ), "▲ 0.0%;▼ 0.0%;0.0%" ) & " vs año anterior" )
 ```
+
+Cada texto tiene una medida oculta `Color <medida> vs año anterior`, en la carpeta *Formato*, que lo pinta en verde si mejora, en rojo si empeora y en gris si no cambia. Texto y color parten del mismo valor redondeado. En la misma carpeta están los colores de las desviaciones y el estado de las conciliaciones.
 
 Se compara solo si el año anterior tuvo ventas. Diciembre de 2023 solo tiene pedidos sueltos: sin esta condición, la entrada de pedidos de 2024 saldría un 1.343 % por encima del año anterior.
 
@@ -392,10 +394,10 @@ Salvo las marcadas, las cifras de esta tabla se han comprobado en Desktop. Coinc
 | `Tasa de rechazo %` por planta | Logroño 1,19 %, Calahorra 1,99 % |
 | `Desviación coste %` por año | 1,3 / 1,4 / 2,1 % |
 | Calidad del dato | 154 reglas evaluadas, 54 con incidencias, 584 filas afectadas, 146 en cuarentena. **Sin comprobar en Desktop** desde la fase 3 |
-| `PPM de cliente` por año | 184 / 138 / 156 (total 159). **Sin comprobar en Desktop** |
+| `PPM de cliente` por año | 184 / 138 / 156 (total 159). En Desktop solo se ha comprobado el total |
 | `PPM de cliente` por planta | Logroño 148, Calahorra 167. **Sin comprobar en Desktop** |
-| `Reclamaciones` por año | 87 / 95 / 80, con 9 abiertas. **Sin comprobar en Desktop** |
-| `Coste de no calidad` por año | 825.154 / 880.152 / 887.568 €, el 1,54 / 1,51 / 1,46 % de las ventas. **Sin comprobar en Desktop** |
+| `Reclamaciones` por año | 87 / 95 / 80, con 9 abiertas. En Desktop solo se han comprobado el total (262) y las abiertas |
+| `Coste de no calidad` por año | 825.154 / 880.152 / 887.568 €, el 1,54 / 1,51 / 1,46 % de las ventas. En Desktop solo se ha comprobado el total (2.592.874 €, 1,50 %) |
 | `Diferencia chatarra - rechazo` por año | 0. **Sin comprobar en Desktop** |
 | `Ventas netas` al filtrar por una planta | Suma de las dos plantas = total |
 | Cliente con cambio de segmento (por ejemplo `CLI-0003`) | Aparece con las dos versiones en el detalle y una vez en el agregado actual |
