@@ -50,7 +50,7 @@ Un dominio es un conjunto de datos con un responsable común. Los nombres de per
 | Ventas y pedidos | `fact_ventas`, `fact_pedidos`, `agg_margen_cliente_anio` | Dirección comercial | Administración de ventas | Implementado |
 | Calendario y plantas | `dim_fecha`, `dim_planta` | Dirección financiera | Control de gestión | Implementado |
 | Finanzas | `dim_cuenta`, `dim_centro_coste`, `fact_contabilidad`, `fact_presupuesto`, `agg_real_vs_presupuesto`, `agg_pyg_mes` | Dirección financiera | Control de gestión | Implementado |
-| Calidad | No conformidades y reclamaciones | Dirección de calidad | Responsable de calidad de planta | Pendiente (fase 3) |
+| Calidad | `dim_defecto`, `fact_no_conformidades`, `fact_reclamaciones` | Dirección de calidad | Responsable de calidad de planta | Implementado |
 | Operaciones | Producción, OEE y mantenimiento | Dirección de operaciones | Jefes de planta | Pendiente (fase 4) |
 | Personas | Plantilla y absentismo | Dirección de RRHH | Administración de personal | Pendiente (fase 4) |
 
@@ -122,7 +122,7 @@ Los cambios en atributos de clientes y artículos no pisan el dato anterior: se 
 |---|---|---|
 | Dominios con propietario y gestor nombrados | 0 de 8 | 8 de 8 |
 | KPIs con definición aprobada | 0 | Todos los del glosario |
-| Reglas de calidad automatizadas | 29 | Más de 30 |
+| Reglas de calidad automatizadas | 77 | Más de 30 |
 | Columnas de gold con descripción | Parcial | 100 % |
 | Tiempo medio de resolución de una incidencia | Sin medir | Menos de 5 días laborables |
 | Revisiones de acceso hechas | 0 | 4 al año |

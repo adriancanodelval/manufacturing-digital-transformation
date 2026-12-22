@@ -1,0 +1,132 @@
+table fact_reclamaciones
+	lineageTag: c3591464-0adb-5c7e-8282-cfb3d7405089
+
+	column reclamacion_id
+		dataType: string
+		lineageTag: b5acd221-c1d8-5cf6-9b15-a1665b71d5bd
+		summarizeBy: none
+		sourceColumn: reclamacion_id
+
+	column fecha_reclamacion
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: 0b979da7-bd4d-5f55-8476-dbadb6a12370
+		summarizeBy: none
+		sourceColumn: fecha_reclamacion
+
+	column fecha_cierre
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: 5b3ec62f-5f1e-590f-b064-d8750ab6d65c
+		summarizeBy: none
+		sourceColumn: fecha_cierre
+
+	column estado
+		dataType: string
+		lineageTag: f26d6911-24b2-551d-bfce-256c8a9c80df
+		summarizeBy: none
+		sourceColumn: estado
+
+	column pedido_id
+		dataType: string
+		lineageTag: 5de96840-358a-5671-98c0-9efbdae77874
+		summarizeBy: none
+		sourceColumn: pedido_id
+
+	column linea_pedido
+		dataType: int64
+		formatString: 0
+		lineageTag: ee4ecc6f-9426-5445-a23c-db2ab1a9fb85
+		summarizeBy: none
+		sourceColumn: linea_pedido
+
+	column factura_id
+		dataType: string
+		lineageTag: 6fecbc58-cda0-598e-a98b-8344fb8dcd7c
+		summarizeBy: none
+		sourceColumn: factura_id
+
+	column cliente_sk
+		dataType: string
+		isHidden
+		lineageTag: 898d1346-c6d6-54c9-b91e-3ce7e842865e
+		summarizeBy: none
+		sourceColumn: cliente_sk
+
+	column articulo_sk
+		dataType: string
+		isHidden
+		lineageTag: bc7a5d00-a244-592f-8db6-7917bd4d9f7a
+		summarizeBy: none
+		sourceColumn: articulo_sk
+
+	column planta_id
+		dataType: string
+		lineageTag: 12e90af9-7613-5ec7-a65d-51fec7b5f274
+		summarizeBy: none
+		sourceColumn: planta_id
+
+	column defecto_id
+		dataType: string
+		isHidden
+		lineageTag: 7b83a077-8205-5ae8-b690-b0cca027481a
+		summarizeBy: none
+		sourceColumn: defecto_id
+
+	column unidades_reclamadas
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 9790c925-9c8a-59db-b1cf-214b55b6ff72
+		summarizeBy: none
+		sourceColumn: unidades_reclamadas
+
+	column unidades_defectuosas
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 613804da-3875-53b7-ad3d-422f9dee7fac
+		summarizeBy: none
+		sourceColumn: unidades_defectuosas
+
+	column coste_reposicion
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: dc4d380b-26e4-57c0-925f-b41f087a4c81
+		summarizeBy: none
+		sourceColumn: coste_reposicion
+
+	column coste_logistica
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 3c56c77c-2552-5862-a0ec-9669c37e7243
+		summarizeBy: none
+		sourceColumn: coste_logistica
+
+	column cargo_cliente
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 505977f7-a5ad-5dd9-9d2f-04ecd7d3b933
+		summarizeBy: none
+		sourceColumn: cargo_cliente
+
+	column coste_reclamacion
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 29053414-701f-5f61-99f5-a3013eb0f14e
+		summarizeBy: none
+		sourceColumn: coste_reclamacion
+
+	partition fact_reclamaciones = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "fact_reclamaciones.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"reclamacion_id", type text}, {"fecha_reclamacion", type date}, {"fecha_cierre", type date}, {"estado", type text}, {"pedido_id", type text}, {"linea_pedido", Int64.Type}, {"factura_id", type text}, {"cliente_sk", type text}, {"articulo_sk", type text}, {"planta_id", type text}, {"defecto_id", type text}, {"unidades_reclamadas", Int64.Type}, {"unidades_defectuosas", Int64.Type}, {"coste_reposicion", type number}, {"coste_logistica", type number}, {"cargo_cliente", type number}, {"coste_reclamacion", type number}}, "en-US")
+				in
+				    Tipos

@@ -33,7 +33,10 @@ python3 generate.py --out output --seed 42
 | `produccion` | Piezas fabricadas y rechazadas por mes y artículo | 6.000 |
 | `asignacion_clientes` | Clientes que ve cada comercial (seguridad por filas) | 120 |
 | `asignacion_plantas` | Plantas que ve cada jefe de planta (seguridad por filas) | 4 |
-| `errores_inyectados` | Registro de los errores de calidad introducidos | 235 |
+| `dim_defecto` | Catálogo de defectos del QMS | 8 |
+| `no_conformidades` | No conformidades internas (chatarra y retrabajo), ligadas a línea de pedido y cliente | 6.600 |
+| `reclamaciones` | Reclamaciones de cliente, ligadas a línea de pedido, factura y cliente | 260 |
+| `errores_inyectados` | Registro de los errores de calidad introducidos | 296 |
 
 ## Cifras de referencia (semilla 42, sin errores)
 
@@ -44,6 +47,9 @@ python3 generate.py --out output --seed 42
 | Peso de los diez mayores clientes | 48 % |
 | EBITDA | Cerca del 9,7 % de las ventas |
 | Ingresos contables frente a ventas | Cuadran exactamente |
+| PPM de cliente 2024, 2025, 2026 | 184, 138 y 156 |
+| Coste de no calidad | Cerca del 1,5 % de las ventas (825.000 a 888.000 € al año) |
+| Chatarra del QMS frente a rechazo de producción | Cuadran exactamente, por mes y artículo |
 
 ## Reglas de negocio simuladas
 
@@ -55,6 +61,8 @@ python3 generate.py --out output --seed 42
 - **Energía**: el coste sube en invierno.
 - **Escandallo**: la suma de los componentes es el coste estándar del artículo, con la misma subida anual del 1 % que la facturación. El mecanizado (Logroño) lleva más mano de obra y máquina; la estampación (Calahorra), más materia prima.
 - **Producción**: cada mes se fabrica lo vendido más el rechazo, con un rechazo medio del 1,2 % en Logroño y del 2,0 % en Calahorra.
+- **No conformidades**: por cada artículo y mes con rechazo hay una de chatarra, con las mismas piezas que rechaza producción. Además, un 10 % de los lotes en Logroño y un 16 % en Calahorra tienen piezas que se recuperan con retrabajo. Cada una se asigna a una línea de pedido servida ese mes.
+- **Reclamaciones**: acaba en reclamación cerca del 2 % de las líneas facturadas de Logroño y del 3,2 % de las de Calahorra, entre 3 y 45 días después de la factura, con una mejora del 10 % anual en la frecuencia. Las aceptadas llevan logística y cargo del cliente. Las rechazadas no suman piezas ni coste. Las que no se han cerrado al final de 2026 quedan abiertas.
 - **Usuarios ficticios**: seis comerciales con cartera por mercado, un director comercial que ve todo y dos jefes de planta, con el dominio reservado `iac.example`.
 - **Presupuesto**: los ingresos se presupuestan un 3 % por encima de lo real. Los gastos siguen al presupuesto de ingresos (si se prevé vender más, se prevé gastar más) con un ruido del 3 % por línea. Resultado: el EBITDA real queda entre un 4 % y un 10 % por debajo del presupuestado cada año, con meses mejores y peores.
 
@@ -71,13 +79,15 @@ Si no se usa `--sin-errores`, se introducen errores realistas para practicar las
 | `escandallos` | Componente negativo, filas repetidas |
 | `produccion` | Más piezas rechazadas que fabricadas, artículo inexistente, filas repetidas |
 | `asignacion_clientes` | Usuario en mayúsculas y con espacios, cliente inexistente, filas repetidas |
+| `no_conformidades` | Unidades a cero, pedido inexistente, código de defecto en minúsculas y con espacios, filas repetidas |
+| `reclamaciones` | Más piezas confirmadas que reclamadas, pedido inexistente, cliente distinto del pedido, fecha en formato `dd/mm/aaaa`, filas repetidas |
 
-Los errores de escandallos, producción y asignaciones se **añaden** como filas nuevas: no sustituyen a ninguna buena. Así silver debe dar lo mismo que los datos sin errores.
+Los errores de escandallos, producción, asignaciones, no conformidades y reclamaciones (salvo los de formato) se **añaden** como filas nuevas: no sustituyen a ninguna buena. Así silver debe dar lo mismo que los datos sin errores.
 
-Escandallos, producción y asignaciones usan su propio generador aleatorio (semilla + 1000). Las tablas anteriores salen idénticas a las de versiones previas del generador.
+Escandallos, producción y asignaciones usan su propio generador aleatorio (semilla + 1000), y no conformidades y reclamaciones el suyo (semilla + 2000). Las tablas anteriores salen idénticas a las de versiones previas del generador.
 
 Con errores, los ingresos contables ya no cuadran con las ventas por los duplicados. Es intencionado: la capa silver debe detectarlo.
 
 ## Límites
 
-Es un modelo simplificado. No incluye IVA, multimoneda, escandallos, inventario ni calendario de festivos. Se ampliará en las fases siguientes (calidad, producción y RRHH).
+Es un modelo simplificado. No incluye IVA, multimoneda, inventario ni calendario de festivos. Los abonos se generan al azar y no están ligados a las reclamaciones. No hay reclamaciones de entregas anteriores a 2024, así que las primeras semanas de 2024 salen bajas. Se ampliará en las fases siguientes (OEE y RRHH).

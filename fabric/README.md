@@ -1,6 +1,6 @@
-# Capas de datos en Fabric: ventas, pedidos, finanzas y costes
+# Capas de datos en Fabric: ventas, pedidos, finanzas, costes y calidad
 
-Código de las fases 1 y 2. Lleva ventas, clientes, pedidos, contabilidad, presupuesto, producción y costes de IAC de punta a punta: desde el CSV de origen hasta un modelo en estrella listo para Power BI. También prepara las tablas de la seguridad por filas.
+Código de las fases 1 y 2 y de la parte de calidad de la fase 3. Lleva ventas, clientes, pedidos, contabilidad, presupuesto, producción, costes, no conformidades y reclamaciones de IAC de punta a punta: desde el CSV de origen hasta un modelo en estrella listo para Power BI. También prepara las tablas de la seguridad por filas.
 
 Diseño general en [arquitectura-fabric](../docs/02-arquitectura/arquitectura-fabric.md).
 
@@ -32,6 +32,9 @@ CSV de origen → bronze → silver → gold
 | `fact_contabilidad` | Un apunte del mayor, con `importe_resultado` = haber − debe y `periodo` (primer día del mes) |
 | `fact_presupuesto` | Presupuesto por mes, cuenta y centro de coste, con `periodo` (primer día del mes) |
 | `fact_produccion` | Piezas fabricadas, rechazadas y buenas por mes y artículo, con coste estándar y coste real por componente |
+| `dim_defecto` | Catálogo de defectos del QMS, con su categoría |
+| `fact_no_conformidades` | Una no conformidad interna, ligada a pedido, cliente y artículo, con coste de chatarra o de retrabajo |
+| `fact_reclamaciones` | Una reclamación de cliente, con piezas confirmadas, estado y coste (reposición, logística y cargo) |
 | `seguridad_cliente` | Qué clientes ve cada usuario. La usa el rol Comercial |
 | `seguridad_planta` | Qué plantas ve cada usuario. La usa el rol Planta |
 | `fact_calidad_dato` | Resultado de las reglas de calidad: última ejecución por lote, tabla y regla, con filas revisadas y afectadas |
@@ -90,6 +93,22 @@ El coste real de todos los artículos suma lo mismo que la contabilidad, mes a m
 
 **Decisión a validar con finanzas.** La mano de obra directa se trata como coste variable. Si se considera fija, el margen de contribución sube unos 15 puntos (del 30 % al 45 % aproximadamente).
 
+## PPM y coste de no calidad
+
+| Concepto | Cómo se calcula |
+|---|---|
+| PPM de cliente | Piezas defectuosas confirmadas en reclamaciones ÷ piezas entregadas en facturas × 1.000.000. Las reclamaciones cuentan por su fecha y las entregas por la de factura. Los abonos no restan entregas |
+| Reclamación abierta | Cuenta todas las piezas reclamadas hasta que se cierre. Es un dato provisional |
+| Reclamación rechazada | No suma piezas ni coste |
+| Coste de chatarra | Piezas perdidas × coste estándar del escandallo del año |
+| Coste de retrabajo | El que informa el QMS |
+| Coste de reclamaciones | Reposición de las piezas a coste estándar + logística urgente + cargo del cliente |
+| Coste de no calidad | Chatarra + retrabajo + reclamaciones |
+
+**No es un gasto añadido.** El coste de la chatarra ya está dentro del coste real de producción y del EBITDA. Este KPI lo saca a la luz, pero no se debe restar otra vez del margen. La contabilidad sintética no separa los cargos de cliente, así que esa parte no se puede conciliar con el mayor.
+
+Las piezas de chatarra del QMS son las mismas que las rechazadas en `fact_produccion`. La prueba local comprueba que cuadran por mes y artículo.
+
 ## Reglas de calidad en silver
 
 | Tabla | Regla | Qué ocurre |
@@ -115,6 +134,12 @@ El coste real de todos los artículos suma lo mismo que la contabilidad, mes a m
 | Asignaciones | Usuario en mayúsculas o con espacios | Se pasa a minúsculas sin espacios |
 | Asignaciones | Usuario vacío, cliente o planta inexistente | A cuarentena con su motivo |
 | Asignaciones | Asignación repetida | Se descarta la copia |
+| No conformidades y reclamaciones | Fecha en dd/mm/aaaa, código de defecto en minúsculas o con espacios | Se convierte |
+| No conformidades y reclamaciones | Fecha inválida, unidades o coste no válidos, cierre anterior a la apertura | A cuarentena con su motivo |
+| No conformidades y reclamaciones | Pedido, cliente, artículo, planta o defecto inexistente, o cliente distinto del que hizo el pedido | A cuarentena con su motivo. Una línea de pedido en cuarentena sí cuenta como existente |
+| No conformidades | Disposición distinta de chatarra o retrabajo | A cuarentena con su motivo |
+| Reclamaciones | Más piezas confirmadas que reclamadas, estado desconocido | A cuarentena con su motivo |
+| No conformidades y reclamaciones | Mismo número repetido | Se conserva una, entre las filas válidas |
 
 Cada ejecución guarda en `silver.dq_resultados` cuántas filas revisó y cuántas afectó cada regla.
 
@@ -136,11 +161,12 @@ La prueba hace tres cargas:
 
 3. **Fase 2** (sobre el lote 2): comprueba pedidos (fechas, duplicados, cuarentena), que silver de contabilidad y presupuesto igualan a la referencia, que los **ingresos contables cuadran con las ventas mes a mes**, que real y presupuesto no pierden ni duplican filas, que el EBITDA y el resultado salen de las cuentas y que la entrada de pedidos es razonable frente a las ventas. También que repetir la carga da las mismas filas en todas las tablas.
    Además comprueba escandallos, producción y asignaciones: silver igual que la referencia, cuarentena y duplicados detectados, tablas de seguridad, que el **coste real de producción cuadra con la contabilidad mes a mes** y que el coste variable de cada venta es menor que su coste estándar.
-4. **Lote 3**: añade a propósito filas malas en asientos y presupuesto (fecha rota, importe vacío o negativo, cuenta y centro que no existen, mes 13, clave repetida) y comprueba que cada una cae en su motivo de cuarentena y no contamina silver. Los datos sintéticos no traen estos errores, por eso se inyectan aquí.
+   Y de la fase 3: no conformidades y reclamaciones igual que la referencia, cada fila mala en su motivo, que la **chatarra cuadra con el rechazo de producción**, y que el PPM y el coste de no calidad coinciden con un cálculo aparte hecho con pandas.
+4. **Lote 3**: añade a propósito filas malas en asientos, presupuesto, no conformidades y reclamaciones (fecha rota, importe vacío o negativo, claves que no existen, mes 13, clave repetida, estado desconocido) y comprueba que cada una cae en su motivo de cuarentena y no contamina silver. Los datos sintéticos no traen estos errores, por eso se inyectan aquí.
 
-Resultado esperado: todas las comprobaciones correctas (67 antes de añadir costes y seguridad, 84 ahora).
+Resultado esperado: todas las comprobaciones correctas (101).
 
-> **Pendiente.** Las 17 comprobaciones nuevas de costes y seguridad están escritas pero **no se han ejecutado**: el equipo donde se hicieron no tenía Java ni PySpark. Los CSV nuevos de `powerbi/datos` (`fact_produccion`, `seguridad_*`, la columna `coste_variable` de `fact_ventas`, `orden_grupo` de `dim_cuenta` y las reglas nuevas de `fact_calidad_dato`) se calcularon con pandas siguiendo la misma lógica. Al ejecutar la prueba en local hay que volver a exportar gold con `generar_proyecto.py --gold-parquet` y comprobar que los CSV no cambian.
+> **Probado el 2026-12-22** con PySpark 3.5 y Java 21: 101 de 101, incluidas las 17 de costes y seguridad que estaban sin ejecutar. Los CSV de `powerbi/datos` que se habían calculado con pandas coinciden con la exportación de Spark, salvo redondeo (menos de 0,0001 €).
 
 ## Llevarlo a Fabric
 
@@ -159,7 +185,7 @@ El script `gold/warehouse_gold.sql` se regenera con `python3 -m fabric.gold.gold
 | Elemento | Estado |
 |---|---|
 | Bronze y silver con PySpark | Probado en local, con datos con y sin errores |
-| Gold en Spark SQL | Probado en local, salvo escandallos, producción y seguridad (código sin ejecutar en Spark) |
+| Gold en Spark SQL | Probado en local, completo |
 | Gold en T-SQL del Warehouse | **Sin probar.** Se genera con la misma consulta, pero hay que ejecutarlo en Fabric |
 | Nombres `lh_silver.dbo` y similares | **A confirmar** en el espacio de trabajo real |
 | Formato Delta | Localmente se usa Parquet. Delta se usa en Fabric |
