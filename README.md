@@ -36,7 +36,7 @@ Rama `develop` con:
 - Arquitectura en Fabric y gobierno del dato (modelo operativo, glosario de KPIs, seguridad).
 - Datos sintéticos de IAC con errores realistas, incluidos escandallos, producción, no conformidades, reclamaciones y tablas de seguridad.
 - Capas bronze, silver y gold de ventas, clientes, pedidos, contabilidad, presupuesto, producción, costes y calidad, con historial SCD2 y pruebas locales en Spark.
-- Modelo semántico `sm_iac_ventas_finanzas` con medidas de ventas, finanzas, coste por pieza, margen de contribución, PPM de cliente, coste de no calidad y comparación con el año anterior, y seguridad por filas (roles Comercial y Planta).
+- Modelo semántico `sm_iac_ventas_finanzas` con medidas de ventas, finanzas, coste por pieza, margen de contribución, PPM de cliente, coste de no calidad y comparación con el año anterior, y seguridad por filas y por columnas (roles Comercial y Planta).
 - Dashboard de Power BI de siete páginas: resumen ejecutivo, comercial, finanzas, costes y producción, calidad y reclamaciones, calidad del dato y control del modelo. El diseño actual está pendiente de revisar en Power BI Desktop en cinco de las siete.
 - Las fases 1 y 2 de la hoja de ruta quedan cubiertas con datos sintéticos. De la fase 3 está hecha la parte de calidad; falta la previsión de demanda.
 

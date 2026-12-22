@@ -9,6 +9,8 @@ role Planta
 
 	tablePermission fact_ventas = FALSE ()
 
+	tablePermission fact_ventas_costes = FALSE ()
+
 	tablePermission fact_pedidos = FALSE ()
 
 	tablePermission fact_contabilidad = FALSE ()

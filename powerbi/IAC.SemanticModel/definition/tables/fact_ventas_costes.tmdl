@@ -1,0 +1,66 @@
+table fact_ventas_costes
+	lineageTag: 09208d54-4beb-575f-b624-a0d7dd3429db
+
+	column fecha_factura
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		isHidden
+		lineageTag: a8beb97c-65e0-5fae-a815-6a91d6db05ae
+		summarizeBy: none
+		sourceColumn: fecha_factura
+
+	column cliente_sk
+		dataType: string
+		isHidden
+		lineageTag: d5dde43b-7ab9-514c-9053-04059fe8f00a
+		summarizeBy: none
+		sourceColumn: cliente_sk
+
+	column articulo_sk
+		dataType: string
+		isHidden
+		lineageTag: 068be28d-4382-5b6a-8926-d3b5ecced9f6
+		summarizeBy: none
+		sourceColumn: articulo_sk
+
+	column planta_id
+		dataType: string
+		isHidden
+		lineageTag: fb0732d7-00cd-5d5e-89d9-943512a0c681
+		summarizeBy: none
+		sourceColumn: planta_id
+
+	column coste_estandar
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 939c9b9d-5b4e-5c50-9b4f-1dce8b128ac8
+		summarizeBy: none
+		sourceColumn: coste_estandar
+
+	column margen_bruto
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: b5b352e2-0923-5cda-bc90-70096a1fe726
+		summarizeBy: none
+		sourceColumn: margen_bruto
+
+	column coste_variable
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: bff6847d-a67d-5f01-ac6d-404f90b4ea62
+		summarizeBy: none
+		sourceColumn: coste_variable
+
+	partition fact_ventas_costes = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "fact_ventas.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Columnas = Table.SelectColumns(Encabezados, {"fecha_factura", "cliente_sk", "articulo_sk", "planta_id", "coste_estandar", "margen_bruto", "coste_variable"}),
+				    Tipos = Table.TransformColumnTypes(Columnas, {{"fecha_factura", type date}, {"cliente_sk", type text}, {"articulo_sk", type text}, {"planta_id", type text}, {"coste_estandar", type number}, {"margen_bruto", type number}, {"coste_variable", type number}}, "en-US")
+				in
+				    Tipos
