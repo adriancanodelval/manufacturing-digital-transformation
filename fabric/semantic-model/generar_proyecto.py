@@ -396,7 +396,8 @@ ROLES = {
     },
     # Planta: producción, no conformidades y reclamaciones de su planta; sin ventas ni
     # finanzas. Ve los clientes porque cada fila de calidad cuelga de uno, pero no
-    # sus condiciones comerciales (COLUMNAS_VETADAS).
+    # sus condiciones comerciales. Tampoco ve el coste estándar del catálogo de
+    # artículos (COLUMNAS_VETADAS).
     "Planta": {
         "dim_planta": FILTRO_PLANTA,
         "seguridad_planta": "seguridad_planta[usuario] = USERPRINCIPALNAME ()",
@@ -418,7 +419,10 @@ COLUMNAS_VETADAS = {
         "fact_ventas": ["descuento_pct"],
         "fact_pedidos": ["descuento_pct"],
     },
-    "Planta": {"dim_cliente": ["condiciones_pago_dias", "descuento_pct"]},
+    "Planta": {
+        "dim_cliente": ["condiciones_pago_dias", "descuento_pct"],
+        "dim_articulo": ["coste_estandar"],
+    },
 }
 
 

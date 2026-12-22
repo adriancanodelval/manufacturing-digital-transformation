@@ -340,7 +340,7 @@ Sigue la [matriz de accesos](../03-gobierno/seguridad-y-accesos.md). Hay cuatro 
 | Rol | Grupo Entra | Filtro de filas |
 |---|---|---|
 | `Comercial` | `GD_Comercial` | `dim_cliente` filtrada por `seguridad_cliente`. Sin contabilidad, presupuesto, producción ni calidad (`FALSE()`). Tampoco ve costes, márgenes ni descuentos (ver abajo). Solo ve sus filas de `seguridad_cliente` |
-| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Ve la producción, las no conformidades y las reclamaciones de su planta, con el cliente de cada una. Sin ventas, pedidos, contabilidad ni presupuesto. Las columnas `descuento_pct` y `condiciones_pago_dias` de `dim_cliente` están vetadas (seguridad a nivel de objeto). El PPM y el % sobre ventas le salen vacíos, porque necesitan `fact_ventas` |
+| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Ve la producción, las no conformidades y las reclamaciones de su planta, con el cliente de cada una. Sin ventas, pedidos, contabilidad ni presupuesto. Las columnas `descuento_pct` y `condiciones_pago_dias` de `dim_cliente` y `coste_estandar` de `dim_articulo` están vetadas (seguridad a nivel de objeto). Sí ve el coste de producción de su planta, en `fact_produccion`. El PPM y el % sobre ventas le salen vacíos, porque necesitan `fact_ventas` |
 | `Finanzas` | `GD_Finanzas` | Sin filtro |
 | `Direccion` | `GD_Direccion` | Sin filtro |
 
@@ -390,7 +390,6 @@ Las tablas de seguridad vienen de `asignacion_clientes` y `asignacion_plantas` (
 
 - Probar en Desktop el rol `Planta` con la parte de calidad: debe ver solo las filas de su planta y no las columnas vetadas.
 - Probar en Desktop que el rol `Comercial` ve vacíos los márgenes y no ve las columnas vetadas.
-- Decidir si se veta también `coste_estandar` de `dim_articulo` al rol `Planta`. Hoy lo ve, aunque la matriz no se lo permite. El coste de producción de su planta sí le hace falta.
 - Probar los roles con usuarios reales de Entra en el servicio.
 - Probar cada rol con **Ver como** en Desktop y, después, con un usuario real en el servicio.
 

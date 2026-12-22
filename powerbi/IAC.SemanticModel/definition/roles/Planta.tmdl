@@ -25,4 +25,9 @@ role Planta
 		columnPermission descuento_pct
 			metadataPermission: none
 
+	tablePermission dim_articulo
+
+		columnPermission coste_estandar
+			metadataPermission: none
+
 	annotation PBI_Id = 34f2a66cdccf5b399f5eee667b59538b

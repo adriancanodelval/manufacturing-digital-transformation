@@ -73,7 +73,7 @@ dim_planta[planta_id]
 
 Las columnas `coste_estandar`, `margen_bruto` y `descuento_pct` solo las ve `GD_Direccion` y `GD_Finanzas`. Para los demás grupos se ocultan en el modelo.
 
-Implementado para el rol `Comercial`: costes y márgenes le salen vacíos y las columnas de descuento no existen para él. En el rol `Planta` están vetadas las condiciones comerciales de los clientes y no ve las ventas; queda por decidir el coste estándar del catálogo de artículos.
+Implementado para el rol `Comercial`: costes y márgenes le salen vacíos y las columnas de descuento no existen para él. En el rol `Planta` están vetadas las condiciones comerciales de los clientes y el coste estándar del catálogo de artículos, y no ve las ventas. Sí ve el coste de producción de su planta, porque lo necesita para gestionarla.
 
 ## 6. Datos de personas
 
