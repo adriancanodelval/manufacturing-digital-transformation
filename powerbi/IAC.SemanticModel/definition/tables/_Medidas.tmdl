@@ -411,6 +411,104 @@ table _Medidas
 		displayFolder: Control
 		lineageTag: 5de726f3-456f-5e8b-89e6-f724ad34d72d
 
+	measure 'Demanda prevista' =
+			SUM ( fact_prevision_demanda[unidades_prevision] )
+		formatString: #,0
+		displayFolder: Previsión
+		lineageTag: 62f6509c-0dfb-5bd8-931b-4ab52e910138
+
+	measure 'Demanda real' =
+			SUM ( fact_prevision_demanda[unidades_real] )
+		formatString: #,0
+		displayFolder: Previsión
+		lineageTag: 57c37b24-aea4-585a-8099-5486e33c0f32
+
+	measure 'Piezas previstas 6 meses' =
+			CALCULATE ( SUM ( fact_prevision_demanda[unidades_prevision] ), KEEPFILTERS ( fact_prevision_demanda[es_futura] = 1 ) )
+		formatString: #,0
+		displayFolder: Previsión
+		lineageTag: 950a1d19-cea3-579c-a21d-84cde79bfabe
+
+	measure 'Importe previsto 6 meses' =
+			CALCULATE ( SUM ( fact_prevision_demanda[importe_prevision] ), KEEPFILTERS ( fact_prevision_demanda[es_futura] = 1 ) )
+		formatString: #,0
+		displayFolder: Previsión
+		lineageTag: cb40abb9-ed5c-5da4-9370-0e29201af00e
+
+	measure 'Importe en cartera 6 meses' =
+			CALCULATE ( SUM ( fact_prevision_demanda[importe_cartera] ), KEEPFILTERS ( fact_prevision_demanda[es_futura] = 1 ) )
+		formatString: #,0
+		displayFolder: Previsión
+		lineageTag: 1355cd58-0635-528c-b7a6-c4380d61a020
+
+	measure 'Importe por pedir 6 meses' =
+			[Importe previsto 6 meses] - [Importe en cartera 6 meses]
+		formatString: #,0
+		displayFolder: Previsión
+		lineageTag: 4be2d814-14ce-54ae-87ad-2f3639dfff03
+
+	measure 'Cartera sobre previsión %' =
+			DIVIDE ( [Importe en cartera 6 meses], [Importe previsto 6 meses] )
+		formatString: 0.0%
+		displayFolder: Previsión
+		lineageTag: bc036e3d-c47f-5a82-b916-acabb640600b
+
+	measure 'Importe mismos meses año anterior' =
+			CALCULATE ( SUM ( fact_prevision_demanda[importe_anio_anterior] ), KEEPFILTERS ( fact_prevision_demanda[es_futura] = 1 ) )
+		formatString: #,0
+		displayFolder: Previsión
+		lineageTag: f43e932a-e6ef-5fe2-8e43-180874fa1928
+
+	measure 'Variación prevista %' =
+			DIVIDE ( [Importe previsto 6 meses] - [Importe mismos meses año anterior], [Importe mismos meses año anterior] )
+		formatString: 0.0%
+		displayFolder: Previsión
+		lineageTag: f2f43d74-645c-5f15-bcfa-bf24f32c8a38
+
+	measure 'Error de previsión %' =
+			DIVIDE (
+				SUMX (
+					SUMMARIZE (
+						CALCULATETABLE ( fact_prevision_demanda, KEEPFILTERS ( fact_prevision_demanda[es_futura] = 0 ) ),
+						dim_articulo[familia], fact_prevision_demanda[periodo]
+					),
+					ABS ( CALCULATE ( SUM ( fact_prevision_demanda[unidades_prevision] ) ) - [Demanda real] )
+				),
+				[Demanda real]
+			)
+		formatString: 0.0%
+		displayFolder: Previsión
+		lineageTag: 2dba7066-7c11-5660-87e9-d9e981682b4a
+
+	measure 'Error repitiendo el año anterior %' =
+			DIVIDE (
+				SUMX (
+					SUMMARIZE (
+						CALCULATETABLE ( fact_prevision_demanda, KEEPFILTERS ( fact_prevision_demanda[es_futura] = 0 ) ),
+						dim_articulo[familia], fact_prevision_demanda[periodo]
+					),
+					ABS ( CALCULATE ( SUM ( fact_prevision_demanda[unidades_anio_anterior] ) ) - [Demanda real] )
+				),
+				[Demanda real]
+			)
+		formatString: 0.0%
+		displayFolder: Previsión
+		lineageTag: 44e6456a-3583-5811-a602-1168afef5819
+
+	measure 'Sesgo de previsión %' =
+			VAR previsto = CALCULATE ( [Demanda prevista], KEEPFILTERS ( fact_prevision_demanda[es_futura] = 0 ) )
+			RETURN DIVIDE ( previsto - [Demanda real], [Demanda real] )
+		formatString: 0.0%
+		displayFolder: Previsión
+		lineageTag: 721b9003-1536-5e12-acc8-4b7700dcc27d
+
+	measure 'Real frente a lo previsto %' =
+			VAR previsto = CALCULATE ( SUM ( fact_prevision_demanda[importe_prevision] ), KEEPFILTERS ( fact_prevision_demanda[es_futura] = 0 ) )
+			RETURN DIVIDE ( SUM ( fact_prevision_demanda[importe_real] ) - previsto, previsto )
+		formatString: 0.0%
+		displayFolder: Previsión
+		lineageTag: f5a13eb7-e607-566f-989f-0d6f40812b50
+
 	measure 'Ventas netas vs año anterior' =
 			SWITCH (
 				TRUE (),
@@ -826,12 +924,39 @@ table _Medidas
 		displayFolder: Formato
 		lineageTag: ed0fba85-3866-5709-9e45-0479f02e341c
 
+	measure 'Color Variación prevista %' =
+			VAR v = ROUND ( [Variación prevista %], 3 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#13293D", v > 0, "#22A06B", "#D64545" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 6d94d449-b246-5b68-8405-5abcba82c446
+
+	measure 'Color Real frente a lo previsto %' =
+			VAR v = ROUND ( [Real frente a lo previsto %], 3 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#13293D", v > 0, "#22A06B", "#D64545" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 7f83f09a-5c5f-5f85-95b3-1af0664f4a91
+
 	measure 'Color Desviación EBITDA % en banda' =
 			VAR v = [Desviación EBITDA %]
 			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#6EE7B7", "#FDA4AF" )
 		isHidden
 		displayFolder: Formato
 		lineageTag: 1a5ea374-240a-5157-8b92-364879323c51
+
+	measure 'Previsto vs año anterior' =
+			IF ( NOT ISBLANK ( [Variación prevista %] ), FORMAT ( ROUND ( [Variación prevista %], 3 ), "▲ 0.0%;▼ 0.0%;0.0%" ) & " vs año anterior" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 361c2efa-eacf-50e4-8394-467767be5887
+
+	measure 'Color Previsto vs año anterior' =
+			VAR v = ROUND ( [Variación prevista %], 3 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: a67206d9-b0f9-5a67-be2a-ced57865b1b3
 
 	measure 'Estado Diferencia contabilidad - ventas' =
 			IF ( ABS ( [Diferencia contabilidad - ventas] ) < 1, "✔ Cuadra", "✖ Revisar" )

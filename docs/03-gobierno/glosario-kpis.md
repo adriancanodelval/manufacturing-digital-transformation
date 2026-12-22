@@ -37,6 +37,8 @@ Empresa: Industrial Automotive Components, S.A. (IAC). Es el producto principal 
 | Ventas por cliente | Ventas netas agrupadas por cliente y año | Suma de `importe_neto` por cliente y año | `agg_margen_cliente_anio` | Dirección comercial | Implementado |
 | Entrada de pedidos | Importe de los pedidos recibidos en el año, con el descuento pactado | Suma de `importe_neto_estimado` por fecha de pedido | `fact_pedidos` | Dirección comercial | Implementado |
 | Book-to-bill | Pedidos recibidos entre ventas facturadas. Más de 1 indica cartera creciente | Entrada de pedidos ÷ ventas netas, mismo año | `fact_pedidos`, `fact_ventas` | Dirección comercial | Implementado |
+| Demanda prevista | Piezas e importe que se espera entregar en los próximos 6 meses, por mes de entrega solicitado | Cartera + media mensual de 12 meses × índice estacional × parte aún sin pedir | `fact_prevision_demanda` | Dirección comercial | Implementado |
+| Error de previsión | Cuánto se equivoca la previsión hecha con 3 meses de antelación | Suma de \|previsto − real\| por familia y mes ÷ demanda real, en piezas, 12 meses cerrados | `fact_prevision_demanda` | Dirección comercial | Implementado |
 
 ### Finanzas y control de gestión
 
@@ -97,3 +99,4 @@ El EBITDA no incluye amortización ni gastos financieros, que se muestran aparte
 | 0.1 | 2026-12-18 | Borrador inicial. Pendiente de aprobación por el comité de datos |
 | 0.2 | 2026-12-19 | Margen de contribución, coste por pieza, desviación de coste y tasa de rechazo implementados. La mano de obra directa se trata como coste variable, a validar con finanzas |
 | 0.3 | 2026-12-22 | PPM de cliente y coste de no calidad implementados. Criterios de reclamaciones abiertas y rechazadas, a validar con calidad |
+| 0.4 | 2026-12-22 | Demanda prevista y error de previsión implementados. Propietario y horizonte, a validar con comercial y operaciones |

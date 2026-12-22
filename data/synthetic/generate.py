@@ -138,8 +138,9 @@ NOMBRE_B = ["Motors", "Automotive", "Systems", "Chassis", "Drive", "Mobility"]
 
 
 def build_fecha() -> pd.DataFrame:
+    # Llega un año más allá de los datos: la previsión de demanda mira hacia delante.
     dates = pd.date_range(f"{START_YEAR - 1}-12-01",
-                          f"{START_YEAR + N_YEARS - 1}-12-31", freq="D")
+                          f"{START_YEAR + N_YEARS}-12-31", freq="D")
     return pd.DataFrame({
         "fecha": dates.strftime("%Y-%m-%d"),
         "anio": dates.year,

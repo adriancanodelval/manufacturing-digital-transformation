@@ -19,7 +19,7 @@ python3 generate.py --out output --seed 42
 
 | Fichero | Contenido | Filas aprox. |
 |---|---|---|
-| `dim_fecha` | Calendario de diciembre de 2023 a diciembre de 2026 | 1.100 |
+| `dim_fecha` | Calendario de diciembre de 2023 a diciembre de 2027: un año más que los datos, para la previsión | 1.492 |
 | `dim_planta` | Logroño y Calahorra | 2 |
 | `dim_centro_coste` | Diez centros de coste | 10 |
 | `dim_cuenta` | Cuentas contables simplificadas | 11 |
