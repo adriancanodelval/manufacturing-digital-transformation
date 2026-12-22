@@ -1,12 +1,12 @@
-# Dashboard de dirección, finanzas y costes
+# Dashboard de dirección, finanzas, costes y calidad
 
 Informe de Power BI sobre el [modelo semántico](modelo-semantico.md). Está en [`powerbi/`](../../powerbi/LEEME.md) y se abre con `powerbi/IAC.pbip`.
 
-> **Estado.** Revisado en Power BI Desktop: las seis páginas cargan sin errores y responden a los filtros de año, planta, segmento, centro de coste y familia. Las cifras coinciden con un cálculo independiente (ver las pruebas del [modelo semántico](modelo-semantico.md#6-pruebas-previstas)).
+> **Estado.** La página *Calidad y reclamaciones* (y las tres columnas nuevas de *Control del modelo*) está generada pero **sin abrir en Power BI Desktop**. Las otras seis páginas se revisaron antes: cargan sin errores y responden a los filtros de año, planta, segmento, centro de coste y familia. Las cifras coinciden con un cálculo independiente (ver las pruebas del [modelo semántico](modelo-semantico.md#6-pruebas-previstas)).
 
 ## Para quién es
 
-Dirección, finanzas y operaciones. Responde a cuatro preguntas: cómo van las ventas y el margen, cómo va el EBITDA frente al presupuesto, cuánto cuesta cada pieza y si los datos son fiables.
+Dirección, finanzas, operaciones y calidad. Responde a cinco preguntas: cómo van las ventas y el margen, cómo va el EBITDA frente al presupuesto, cuánto cuesta cada pieza, cuánto cuesta la no calidad y si los datos son fiables.
 
 ## Páginas
 
@@ -16,8 +16,9 @@ Dirección, finanzas y operaciones. Responde a cuatro preguntas: cómo van las v
 | Comercial | Año, segmento, planta | Ventas, peso de exportación, concentración en los 10 mayores clientes y book-to-bill. Ventas por país y familia, pedidos frente a ventas y tabla de clientes con su variación |
 | Finanzas | Año, centro de coste | Ingresos, EBITDA real y presupuesto, desviación en euros y en porcentaje. Evolución mensual y cuenta de resultados con real, presupuesto y desviación favorable, en el orden de una cuenta de resultados |
 | Costes y producción | Año, planta, familia | Unidades producidas, tasa de rechazo, coste por pieza real, desviación del coste y margen de contribución. Coste real y estándar por mes, coste por componente y planta, coste por pieza y margen por familia |
+| Calidad y reclamaciones | Año, planta, familia | PPM de cliente, reclamaciones, reclamaciones abiertas y coste de no calidad en euros y sobre ventas. PPM por mes, coste por mes separado en chatarra, retrabajo y reclamaciones, coste por defecto y tabla de clientes con ventas, margen y coste de no calidad |
 | Calidad del dato | Día de carga, tabla | Reglas evaluadas, reglas con incidencias, filas afectadas y filas en cuarentena. Detalle por tabla y por regla |
-| Control del modelo | — | Indicadores anuales y dos conciliaciones mensuales: contabilidad frente a ventas y coste de producción frente a contabilidad. Las diferencias deben ser cero |
+| Control del modelo | — | Indicadores anuales y dos conciliaciones mensuales: contabilidad frente a ventas y coste de producción frente a contabilidad. Por año, chatarra del QMS frente a rechazo de producción. Las diferencias deben ser cero |
 
 ### Comparación con el año anterior
 
@@ -55,6 +56,7 @@ Para probar cambios de datos antes de fusionarlos en `main`, se puede generar un
 
 ## Pendiente
 
+- Abrir en Power BI Desktop la página *Calidad y reclamaciones* y comparar sus cifras con el [apartado 6 del modelo](modelo-semantico.md#6-pruebas-previstas).
 - Probar los roles de seguridad con usuarios reales en el servicio de Power BI.
 - Seguridad a nivel de objeto para ocultar márgenes y costes a los comerciales, cuando se decida si pueden verlos.
 - Formato condicional verde y rojo en la línea de comparación de las tarjetas.

@@ -54,8 +54,9 @@ Empresa: Industrial Automotive Components, S.A. (IAC). Es el producto principal 
 | KPI | Definición | Fórmula | Fuente | Propietario | Estado |
 |---|---|---|---|---|---|
 | Tasa de rechazo interna | Piezas rechazadas en fábrica sobre las fabricadas | Piezas rechazadas ÷ piezas fabricadas | `fact_produccion` | Dirección de operaciones | Implementado |
-| PPM de cliente | Piezas defectuosas por millón entregadas | Piezas rechazadas ÷ piezas entregadas × 1.000.000 | Calidad y ventas | Dirección de calidad | Pendiente (fase 3) |
-| Coste de no calidad | Coste de reclamaciones, rechazos y repeticiones | Suma de costes asociados a no conformidades | Calidad y contabilidad | Dirección de calidad | Pendiente (fase 3) |
+| PPM de cliente | Piezas defectuosas por millón entregadas | Piezas defectuosas confirmadas ÷ piezas entregadas × 1.000.000 | `fact_reclamaciones`, `fact_ventas` | Dirección de calidad | Implementado |
+| Coste de no calidad | Coste de reclamaciones, rechazos y repeticiones | Chatarra a coste estándar + retrabajo + reclamaciones (reposición, logística y cargo del cliente) | `fact_no_conformidades`, `fact_reclamaciones` | Dirección de calidad | Implementado |
+| Coste de no calidad % | Coste de no calidad sobre ventas netas | Coste de no calidad ÷ ventas netas | Los anteriores y `fact_ventas` | Dirección de calidad | Implementado |
 | OEE | Eficiencia global de los equipos | Disponibilidad × rendimiento × calidad | MES | Dirección de operaciones | Pendiente (fase 4) |
 
 ## 4. Ejemplo con datos sintéticos
@@ -68,6 +69,12 @@ Resultado del cálculo de los KPIs implementados sobre los datos generados:
 | 2025 | 58,2 M€ | 26,2 % | 29,8 % | 9,8 % | 1,02 | 1,63 % | +1,4 % |
 | 2026 | 61,0 M€ | 26,3 % | 29,9 % | 9,6 % | 1,02 | 1,63 % | +2,1 % |
 
+| Año | PPM de cliente | Reclamaciones | Coste de no calidad | Coste de no calidad % |
+|---|---|---|---|---|
+| 2024 | 184 | 87 | 825.154 € | 1,54 % |
+| 2025 | 138 | 95 | 880.152 € | 1,51 % |
+| 2026 | 156 | 80 | 887.568 € | 1,46 % |
+
 El EBITDA no incluye amortización ni gastos financieros, que se muestran aparte en `agg_pyg_mes`.
 
 ## 5. Casos que causan discrepancias
@@ -77,6 +84,10 @@ El EBITDA no incluye amortización ni gastos financieros, que se muestran aparte
 | Una factura de diciembre se emite en enero | Cuenta en el año de la fecha de factura |
 | Un abono corrige una venta de otro año | Resta en el año del abono |
 | Un abono corrige un pedido ya facturado | La entrada de pedidos no se toca: solo mide pedidos recibidos |
+| Una reclamación llega un mes después de la entrega | Cuenta en el PPM del mes en que se reclama |
+| Una reclamación sigue abierta | Cuenta todas las piezas reclamadas. Se corrige al cerrarla |
+| Una reclamación se rechaza | No cuenta en el PPM ni en el coste |
+| El coste de la chatarra ya está en el coste real de producción | El coste de no calidad informa, no se resta otra vez del margen ni del EBITDA |
 | Un cliente cambia de segmento | Las ventas anteriores conservan el segmento antiguo en el detalle. En el agregado por cliente se muestran los datos vigentes |
 
 ## 6. Control de versiones
@@ -85,3 +96,4 @@ El EBITDA no incluye amortización ni gastos financieros, que se muestran aparte
 |---|---|---|
 | 0.1 | 2026-12-18 | Borrador inicial. Pendiente de aprobación por el comité de datos |
 | 0.2 | 2026-12-19 | Margen de contribución, coste por pieza, desviación de coste y tasa de rechazo implementados. La mano de obra directa se trata como coste variable, a validar con finanzas |
+| 0.3 | 2026-12-22 | PPM de cliente y coste de no calidad implementados. Criterios de reclamaciones abiertas y rechazadas, a validar con calidad |
