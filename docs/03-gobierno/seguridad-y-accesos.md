@@ -39,7 +39,7 @@ L = lectura. LR = lectura con filtro por filas. — = sin acceso.
 
 | Dominio | Dirección | Finanzas | Comercial | Plantas | Calidad | RRHH |
 |---|---|---|---|---|---|---|
-| Clientes | L | L | L | — | L | — |
+| Clientes | L | L | L | L (sin condiciones comerciales) | L | — |
 | Artículos | L | L | L | L | L | — |
 | Ventas (importes) | L | L | LR (sus clientes) | — | — | — |
 | Márgenes y costes | L | L | — | — | — | — |
@@ -55,7 +55,7 @@ L = lectura. LR = lectura con filtro por filas. — = sin acceso.
 | Rol | Regla | Ejemplo |
 |---|---|---|
 | Comercial | Ve solo los clientes de su cartera | Un comercial de Alemania no ve los clientes de México |
-| Jefe de planta | Ve solo su planta | Logroño no ve Calahorra |
+| Jefe de planta | Ve solo su planta, incluidas sus no conformidades y reclamaciones con el nombre del cliente | Logroño no ve Calahorra |
 
 Se implementa con una tabla de seguridad que relaciona cada usuario con sus clientes o plantas, y un rol en el modelo semántico que filtra por el usuario conectado.
 
@@ -126,4 +126,5 @@ Los datos de plantilla, fichajes y absentismo siguen el RGPD:
 
 1. ¿Los comerciales ven el margen de sus clientes o solo las ventas?
 2. ¿Quién es el delegado de protección de datos de IAC?
-3. ¿Se aplica seguridad por filas desde la fase 1 o desde la fase 2?
+3. ¿Se crea un rol para `GD_Calidad`, y deben ver el PPM los jefes de planta? El PPM necesita las piezas entregadas, que están en `fact_ventas` junto a los importes.
+4. ¿Se aplica seguridad por filas desde la fase 1 o desde la fase 2?

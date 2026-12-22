@@ -95,6 +95,15 @@ SELECT
 FROM lh_silver.dbo.centros_coste AS cc
 LEFT JOIN lh_silver.dbo.plantas AS p ON p.planta_id = cc.planta_id;
 
+DROP TABLE IF EXISTS wh_gold.dbo.dim_defecto;
+CREATE TABLE wh_gold.dbo.dim_defecto AS
+-- Dimensión de defectos (catálogo del QMS). Una fila por tipo de defecto.
+SELECT
+    d.defecto_id,
+    d.descripcion AS defecto,
+    d.categoria
+FROM lh_silver.dbo.defectos AS d;
+
 DROP TABLE IF EXISTS wh_gold.dbo.seguridad_cliente;
 CREATE TABLE wh_gold.dbo.seguridad_cliente AS
 -- Seguridad por filas: qué clientes ve cada usuario. Una fila por usuario y cliente.
@@ -323,6 +332,89 @@ INNER JOIN wh_gold.dbo.dim_articulo AS a
        AND x.periodo >= a.effective_from
        AND x.periodo <= a.effective_to;
 
+DROP TABLE IF EXISTS wh_gold.dbo.fact_no_conformidades;
+CREATE TABLE wh_gold.dbo.fact_no_conformidades AS
+-- Hecho de no conformidades internas. Una fila por no conformidad.
+-- Cliente y artículo se enlazan con la versión vigente en la fecha de detección.
+-- coste_chatarra = piezas perdidas × coste estándar del escandallo de ese año.
+-- coste_retrabajo = lo que costó recuperar las piezas, según el QMS.
+-- El coste de la chatarra ya está dentro del coste real de fact_produccion: aquí
+-- se pone en euros para medirlo, no es un gasto añadido.
+SELECT
+    n.nc_id,
+    n.fecha_deteccion,
+    n.fecha_cierre,
+    n.pedido_id,
+    n.linea_pedido,
+    c.cliente_sk,
+    a.articulo_sk,
+    n.planta_id,
+    n.defecto_id,
+    n.disposicion,
+    n.unidades_afectadas,
+    CASE WHEN n.disposicion = 'CHATARRA' THEN n.unidades_afectadas ELSE 0 END AS unidades_chatarra,
+    CASE WHEN n.disposicion = 'CHATARRA'
+         THEN n.unidades_afectadas * (e.materia_prima + e.mano_obra + e.energia + e.amortizacion)
+         ELSE 0 END AS coste_chatarra,
+    n.coste_retrabajo
+FROM lh_silver.dbo.no_conformidades AS n
+LEFT JOIN lh_silver.dbo.escandallos AS e
+       ON e.articulo_id = n.articulo_id
+      AND e.anio = YEAR(n.fecha_deteccion)
+INNER JOIN wh_gold.dbo.dim_cliente AS c
+        ON c.cliente_id = n.cliente_id
+       AND n.fecha_deteccion >= c.effective_from
+       AND n.fecha_deteccion <= c.effective_to
+INNER JOIN wh_gold.dbo.dim_articulo AS a
+        ON a.articulo_id = n.articulo_id
+       AND n.fecha_deteccion >= a.effective_from
+       AND n.fecha_deteccion <= a.effective_to;
+
+DROP TABLE IF EXISTS wh_gold.dbo.fact_reclamaciones;
+CREATE TABLE wh_gold.dbo.fact_reclamaciones AS
+-- Hecho de reclamaciones de cliente. Una fila por reclamación.
+-- Cliente y artículo se enlazan con la versión vigente en la fecha de la reclamación.
+-- unidades_defectuosas son las confirmadas: 0 si se rechaza y, mientras sigue
+-- abierta, las reclamadas (dato provisional). Es el numerador del PPM de cliente.
+-- coste_reposicion = piezas defectuosas × coste estándar del escandallo de ese año.
+WITH valoradas AS (
+    SELECT
+        r.*,
+        r.unidades_defectuosas
+            * (e.materia_prima + e.mano_obra + e.energia + e.amortizacion) AS coste_reposicion
+    FROM lh_silver.dbo.reclamaciones AS r
+    LEFT JOIN lh_silver.dbo.escandallos AS e
+           ON e.articulo_id = r.articulo_id
+          AND e.anio = YEAR(r.fecha_reclamacion)
+)
+SELECT
+    r.reclamacion_id,
+    r.fecha_reclamacion,
+    r.fecha_cierre,
+    r.estado,
+    r.pedido_id,
+    r.linea_pedido,
+    r.factura_id,
+    c.cliente_sk,
+    a.articulo_sk,
+    r.planta_id,
+    r.defecto_id,
+    r.unidades_reclamadas,
+    r.unidades_defectuosas,
+    r.coste_reposicion,
+    r.coste_logistica,
+    r.cargo_cliente,
+    r.coste_reposicion + r.coste_logistica + r.cargo_cliente AS coste_reclamacion
+FROM valoradas AS r
+INNER JOIN wh_gold.dbo.dim_cliente AS c
+        ON c.cliente_id = r.cliente_id
+       AND r.fecha_reclamacion >= c.effective_from
+       AND r.fecha_reclamacion <= c.effective_to
+INNER JOIN wh_gold.dbo.dim_articulo AS a
+        ON a.articulo_id = r.articulo_id
+       AND r.fecha_reclamacion >= a.effective_from
+       AND r.fecha_reclamacion <= a.effective_to;
+
 DROP TABLE IF EXISTS wh_gold.dbo.agg_margen_cliente_anio;
 CREATE TABLE wh_gold.dbo.agg_margen_cliente_anio AS
 -- Ventas y margen por cliente y año. Responde a "¿cuánto ganamos con cada cliente?".
@@ -426,3 +518,4 @@ SELECT
     o.filas_afectadas * 100.0 / NULLIF(o.filas_revisadas, 0) AS pct_afectado
 FROM ordenado AS o
 WHERE o._orden = 1;
+

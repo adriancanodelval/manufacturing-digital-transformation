@@ -1,0 +1,110 @@
+table fact_no_conformidades
+	lineageTag: 94b35bf6-edd3-59f1-8225-a119175fd7a3
+
+	column nc_id
+		dataType: string
+		lineageTag: ba4d2800-eae6-57d6-a66b-f2aed9476ec1
+		summarizeBy: none
+		sourceColumn: nc_id
+
+	column fecha_deteccion
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: 85a3a8cd-5bb3-5ba8-adc4-b8e21c085cf5
+		summarizeBy: none
+		sourceColumn: fecha_deteccion
+
+	column fecha_cierre
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: 21859c6f-d45b-56da-a29f-b4bb4da51b8e
+		summarizeBy: none
+		sourceColumn: fecha_cierre
+
+	column pedido_id
+		dataType: string
+		lineageTag: d896d3e7-15c4-5697-ad7b-20169ed72c98
+		summarizeBy: none
+		sourceColumn: pedido_id
+
+	column linea_pedido
+		dataType: int64
+		formatString: 0
+		lineageTag: 1128014e-37e1-54fd-acae-66f38a500ce2
+		summarizeBy: none
+		sourceColumn: linea_pedido
+
+	column cliente_sk
+		dataType: string
+		isHidden
+		lineageTag: b998c2dc-ff09-5983-ae96-fb531f844ca8
+		summarizeBy: none
+		sourceColumn: cliente_sk
+
+	column articulo_sk
+		dataType: string
+		isHidden
+		lineageTag: f1c47a83-3de8-51aa-abaf-5d966b642dd7
+		summarizeBy: none
+		sourceColumn: articulo_sk
+
+	column planta_id
+		dataType: string
+		lineageTag: c5148c9d-08b0-540f-81be-24ab876fff42
+		summarizeBy: none
+		sourceColumn: planta_id
+
+	column defecto_id
+		dataType: string
+		isHidden
+		lineageTag: 9ed5547e-c9c5-5edf-a813-74338ade4f7f
+		summarizeBy: none
+		sourceColumn: defecto_id
+
+	column disposicion
+		dataType: string
+		lineageTag: a72ef8cb-7a45-5785-965f-67a47a65d513
+		summarizeBy: none
+		sourceColumn: disposicion
+
+	column unidades_afectadas
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: c4a1a1ae-6498-56b3-aaee-2ec2c5072529
+		summarizeBy: none
+		sourceColumn: unidades_afectadas
+
+	column unidades_chatarra
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 5a2d7e43-dce3-54a5-996b-4af2dc880d21
+		summarizeBy: none
+		sourceColumn: unidades_chatarra
+
+	column coste_chatarra
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 1641bd35-80e4-5022-97af-792c13a5f27c
+		summarizeBy: none
+		sourceColumn: coste_chatarra
+
+	column coste_retrabajo
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 02d4379b-d694-5f29-afb6-86a735a35235
+		summarizeBy: none
+		sourceColumn: coste_retrabajo
+
+	partition fact_no_conformidades = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "fact_no_conformidades.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"nc_id", type text}, {"fecha_deteccion", type date}, {"fecha_cierre", type date}, {"pedido_id", type text}, {"linea_pedido", Int64.Type}, {"cliente_sk", type text}, {"articulo_sk", type text}, {"planta_id", type text}, {"defecto_id", type text}, {"disposicion", type text}, {"unidades_afectadas", Int64.Type}, {"unidades_chatarra", Int64.Type}, {"coste_chatarra", type number}, {"coste_retrabajo", type number}}, "en-US")
+				in
+				    Tipos
