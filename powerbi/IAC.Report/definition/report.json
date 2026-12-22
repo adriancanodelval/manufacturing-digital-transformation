@@ -45,6 +45,106 @@
           "name": "logo_iac.svg",
           "path": "logo_iac.svg",
           "type": "Image"
+        },
+        {
+          "name": "barra.svg",
+          "path": "barra.svg",
+          "type": "Image"
+        },
+        {
+          "name": "banda_3.svg",
+          "path": "banda_3.svg",
+          "type": "Image"
+        },
+        {
+          "name": "banda_4.svg",
+          "path": "banda_4.svg",
+          "type": "Image"
+        },
+        {
+          "name": "banda_5.svg",
+          "path": "banda_5.svg",
+          "type": "Image"
+        },
+        {
+          "name": "banda_6.svg",
+          "path": "banda_6.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_euro.svg",
+          "path": "icono_euro.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_porcentaje.svg",
+          "path": "icono_porcentaje.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_barras.svg",
+          "path": "icono_barras.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_tendencia.svg",
+          "path": "icono_tendencia.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_pedidos.svg",
+          "path": "icono_pedidos.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_objetivo.svg",
+          "path": "icono_objetivo.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_mundo.svg",
+          "path": "icono_mundo.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_personas.svg",
+          "path": "icono_personas.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_balanza.svg",
+          "path": "icono_balanza.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_pieza.svg",
+          "path": "icono_pieza.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_alerta.svg",
+          "path": "icono_alerta.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_mensaje.svg",
+          "path": "icono_mensaje.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_reloj.svg",
+          "path": "icono_reloj.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_lista.svg",
+          "path": "icono_lista.svg",
+          "type": "Image"
+        },
+        {
+          "name": "icono_filtro.svg",
+          "path": "icono_filtro.svg",
+          "type": "Image"
         }
       ]
     }

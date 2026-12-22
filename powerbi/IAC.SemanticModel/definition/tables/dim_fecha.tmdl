@@ -59,6 +59,12 @@ table dim_fecha
 		summarizeBy: none
 		sourceColumn: es_laborable
 
+	column mes_corto = LEFT ( dim_fecha[nombre_mes], 3 )
+		dataType: string
+		lineageTag: cae163f1-fe20-522a-a960-ca3f389383a1
+		summarizeBy: none
+		sortByColumn: mes
+
 	partition dim_fecha = m
 		mode: import
 		source =
