@@ -50,4 +50,6 @@ TABLAS_FASE2 = ["pedidos", "dim_cuenta", "dim_centro_coste",
                 "asientos_contables", "presupuesto"]
 # Costes y seguridad: escandallos, producción y tablas de acceso por filas.
 TABLAS_COSTES = ["escandallos", "produccion", "asignacion_clientes", "asignacion_plantas"]
-TABLAS_BRONZE = TABLAS_FASE1 + TABLAS_FASE2 + TABLAS_COSTES
+# Fase 3, calidad (QMS): catálogo de defectos, no conformidades y reclamaciones.
+TABLAS_CALIDAD = ["dim_defecto", "no_conformidades", "reclamaciones"]
+TABLAS_BRONZE = TABLAS_FASE1 + TABLAS_FASE2 + TABLAS_COSTES + TABLAS_CALIDAD
