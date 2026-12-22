@@ -327,7 +327,7 @@ Sigue la [matriz de accesos](../03-gobierno/seguridad-y-accesos.md). Hay cuatro 
 | Rol | Grupo Entra | Filtro de filas |
 |---|---|---|
 | `Comercial` | `GD_Comercial` | `dim_cliente` filtrada por `seguridad_cliente`. Sin contabilidad, presupuesto, producción ni calidad (`FALSE()`). Solo ve sus filas de `seguridad_cliente` |
-| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Sin clientes, ventas, pedidos, contabilidad ni presupuesto. Ve la producción de su planta. Al no ver clientes, tampoco ve no conformidades ni reclamaciones (decisión 5 del apartado 8) |
+| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Ve la producción, las no conformidades y las reclamaciones de su planta, con el cliente de cada una. Sin ventas, pedidos, contabilidad ni presupuesto. Las columnas `descuento_pct` y `condiciones_pago_dias` de `dim_cliente` están vetadas (seguridad a nivel de objeto). El PPM y el % sobre ventas le salen vacíos, porque necesitan `fact_ventas` |
 | `Finanzas` | `GD_Finanzas` | Sin filtro |
 | `Direccion` | `GD_Direccion` | Sin filtro |
 
@@ -365,6 +365,7 @@ Las tablas de seguridad vienen de `asignacion_clientes` y `asignacion_plantas` (
 
 **Lo que falta.**
 
+- Probar en Desktop el rol `Planta` con la parte de calidad: debe ver solo las filas de su planta y no las columnas vetadas.
 - Probar los roles con usuarios reales de Entra en el servicio.
 - La seguridad por columnas (ocultar `coste_estandar` y los márgenes a quien no es de dirección o finanzas) se llama **seguridad a nivel de objeto** en un modelo semántico. No se configura desde Power BI Desktop: se hace con Tabular Editor. Las medidas que usan la columna oculta devuelven error a esos usuarios, así que se ofrece una perspectiva o un informe aparte sin ellas.
 - Probar cada rol con **Ver como** en Desktop y, después, con un usuario real en el servicio.
@@ -415,5 +416,4 @@ Los valores salen de las pruebas de Spark en local. Si Desktop da otra cifra, el
 2. ¿Se presupuesta también por planta? Permitiría cortar la desviación por planta.
 3. ¿Quién mantiene las tablas de seguridad y con qué frecuencia?
 4. ¿El EBITDA de dirección incluye los costes de los centros generales repartidos por planta? Hoy no se reparten.
-5. ¿Los jefes de planta ven las no conformidades y reclamaciones de su planta? La matriz les da calidad pero no clientes, y esas filas cuelgan de un cliente. Hoy no las ven.
-6. ¿Hace falta un rol para el equipo de calidad? El PPM necesita las piezas entregadas, que están en `fact_ventas` junto a los importes.
+5. ¿Hace falta un rol para el equipo de calidad, y deben ver el PPM los jefes de planta? El PPM necesita las piezas entregadas, que están en `fact_ventas` junto a los importes.

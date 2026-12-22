@@ -328,14 +328,13 @@ ROLES = {
         "fact_no_conformidades": "FALSE ()",
         "fact_reclamaciones": "FALSE ()",
     },
-    # Planta: solo su planta y solo producción; sin clientes, ventas ni finanzas.
-    # Al no ver clientes tampoco ve no conformidades ni reclamaciones: esas filas
-    # cuelgan de un cliente. Decisión pendiente en modelo-semantico.md, apartado 8.
+    # Planta: producción, no conformidades y reclamaciones de su planta; sin ventas ni
+    # finanzas. Ve los clientes porque cada fila de calidad cuelga de uno, pero no
+    # sus condiciones comerciales (COLUMNAS_VETADAS).
     "Planta": {
         "dim_planta": FILTRO_PLANTA,
         "seguridad_planta": "seguridad_planta[usuario] = USERPRINCIPALNAME ()",
         "seguridad_cliente": "FALSE ()",
-        "dim_cliente": "FALSE ()",
         "fact_ventas": "FALSE ()",
         "fact_pedidos": "FALSE ()",
         "fact_contabilidad": "FALSE ()",
@@ -343,11 +342,20 @@ ROLES = {
     },
 }
 
+# Seguridad a nivel de objeto: columnas que un rol no puede ver ni consultar.
+COLUMNAS_VETADAS = {
+    "Planta": {"dim_cliente": ["condiciones_pago_dias", "descuento_pct"]},
+}
+
 
 def rol_tmdl(nombre: str, filtros: dict[str, str]) -> str:
     out = [f"role {nombre}", "\tmodelPermission: read\n"]
     for tabla, expr in filtros.items():
         out.append(f"\ttablePermission {tabla} = {expr}\n")
+    for tabla, columnas in COLUMNAS_VETADAS.get(nombre, {}).items():
+        out.append(f"\ttablePermission {tabla}\n")
+        for c in columnas:
+            out.append(f"\t\tcolumnPermission {c}\n\t\t\tmetadataPermission: none\n")
     out.append(f"\tannotation PBI_Id = {uid('rol/' + nombre).replace('-', '')}\n")
     return "\n".join(out)
 
