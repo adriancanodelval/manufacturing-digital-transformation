@@ -414,12 +414,19 @@ table _Medidas
 	measure 'Ventas netas vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Ventas netas año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación ventas %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Ventas netas año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación ventas %], 3 ), "▲ 0.0%;▼ 0.0%;0.0%" ) & " vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: eff0de7c-0f5b-5d42-b3cb-0d8105e8761b
+
+	measure 'Color Ventas netas vs año anterior' =
+			VAR v = ROUND ( [Variación ventas %], 3 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 8dec6445-16b0-595d-9981-267f1a9de13c
 
 	measure 'EBITDA real año anterior' =
 			CALCULATE ( [EBITDA real], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -436,12 +443,19 @@ table _Medidas
 	measure 'EBITDA real vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [EBITDA real año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación EBITDA real %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [EBITDA real año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación EBITDA real %], 3 ), "▲ 0.0%;▼ 0.0%;0.0%" ) & " vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: acf17a1b-0681-581a-a2e5-2fa955642f43
+
+	measure 'Color EBITDA real vs año anterior' =
+			VAR v = ROUND ( [Variación EBITDA real %], 3 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 0dcb868d-1e2b-5209-a4b6-1eed36d255ec
 
 	measure 'Ingresos real año anterior' =
 			CALCULATE ( [Ingresos real], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -458,12 +472,19 @@ table _Medidas
 	measure 'Ingresos real vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Ingresos real año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación ingresos real %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Ingresos real año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación ingresos real %], 3 ), "▲ 0.0%;▼ 0.0%;0.0%" ) & " vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: 4c46ad9a-827e-5064-acaa-9845d40d05f3
+
+	measure 'Color Ingresos real vs año anterior' =
+			VAR v = ROUND ( [Variación ingresos real %], 3 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: bcaae8eb-6464-5370-a9f1-e9602b04b8a1
 
 	measure 'Entrada de pedidos año anterior' =
 			CALCULATE ( [Entrada de pedidos], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -480,12 +501,19 @@ table _Medidas
 	measure 'Entrada de pedidos vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Entrada de pedidos año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación entrada de pedidos %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Entrada de pedidos año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación entrada de pedidos %], 3 ), "▲ 0.0%;▼ 0.0%;0.0%" ) & " vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: 3f38b0a0-8edf-5c52-9880-6a73280d0d78
+
+	measure 'Color Entrada de pedidos vs año anterior' =
+			VAR v = ROUND ( [Variación entrada de pedidos %], 3 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: f01285e7-36e1-5218-a80d-5f23b69445b3
 
 	measure 'Unidades producidas año anterior' =
 			CALCULATE ( [Unidades producidas], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -502,12 +530,19 @@ table _Medidas
 	measure 'Unidades producidas vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Unidades producidas año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación unidades producidas %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Unidades producidas año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación unidades producidas %], 3 ), "▲ 0.0%;▼ 0.0%;0.0%" ) & " vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: 54321ad1-f61f-5f2f-a2fd-600b1e4c9645
+
+	measure 'Color Unidades producidas vs año anterior' =
+			VAR v = ROUND ( [Variación unidades producidas %], 3 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: eac4dd4b-2218-5789-9adf-a7e29d90f617
 
 	measure 'Margen bruto % año anterior' =
 			CALCULATE ( [Margen bruto %], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -524,12 +559,19 @@ table _Medidas
 	measure 'Margen bruto % vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Margen bruto % año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación margen bruto pp], "+0.0;-0.0;0.0" ) & " pp frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Margen bruto % año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación margen bruto pp], 1 ), "▲ 0.0;▼ 0.0;0.0" ) & " pp vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: b6e041a4-2a22-588c-af67-1529d8ecf5a4
+
+	measure 'Color Margen bruto % vs año anterior' =
+			VAR v = ROUND ( [Variación margen bruto pp], 1 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: c3132698-de38-5f2b-b299-29819f5eecdf
 
 	measure 'EBITDA % real año anterior' =
 			CALCULATE ( [EBITDA % real], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -546,12 +588,19 @@ table _Medidas
 	measure 'EBITDA % real vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [EBITDA % real año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación EBITDA % real pp], "+0.0;-0.0;0.0" ) & " pp frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [EBITDA % real año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación EBITDA % real pp], 1 ), "▲ 0.0;▼ 0.0;0.0" ) & " pp vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: e81c228c-f347-522c-a1bb-d28d86d3a8fe
+
+	measure 'Color EBITDA % real vs año anterior' =
+			VAR v = ROUND ( [Variación EBITDA % real pp], 1 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: e225bdc1-0ac3-5650-b708-de3dc7416796
 
 	measure 'Peso exportación año anterior' =
 			CALCULATE ( [Peso exportación], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -568,12 +617,19 @@ table _Medidas
 	measure 'Peso exportación vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Peso exportación año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación peso exportación pp], "+0.0;-0.0;0.0" ) & " pp frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Peso exportación año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación peso exportación pp], 1 ), "▲ 0.0;▼ 0.0;0.0" ) & " pp vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: a2b0c1f2-1a22-51f7-9509-db9b0df790a6
+
+	measure 'Color Peso exportación vs año anterior' =
+			VAR v = ROUND ( [Variación peso exportación pp], 1 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 1d287a3a-c679-53e0-89e0-d9e12dd3ed74
 
 	measure 'Margen de contribución % año anterior' =
 			CALCULATE ( [Margen de contribución %], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -590,12 +646,19 @@ table _Medidas
 	measure 'Margen de contribución % vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Margen de contribución % año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación margen de contribución pp], "+0.0;-0.0;0.0" ) & " pp frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Margen de contribución % año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación margen de contribución pp], 1 ), "▲ 0.0;▼ 0.0;0.0" ) & " pp vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: 2fddb799-6e02-5d3e-87de-3a204878d175
+
+	measure 'Color Margen de contribución % vs año anterior' =
+			VAR v = ROUND ( [Variación margen de contribución pp], 1 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: d4391983-986e-590a-9781-379fdf5a32b6
 
 	measure 'Tasa de rechazo % año anterior' =
 			CALCULATE ( [Tasa de rechazo %], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -612,12 +675,19 @@ table _Medidas
 	measure 'Tasa de rechazo % vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Tasa de rechazo % año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación tasa de rechazo pp], "+0.00;-0.00;0.00" ) & " pp frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Tasa de rechazo % año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación tasa de rechazo pp], 2 ), "▲ 0.00;▼ 0.00;0.00" ) & " pp vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: 0fd9e27f-c526-5380-96eb-43ef9f7f767b
+
+	measure 'Color Tasa de rechazo % vs año anterior' =
+			VAR v = ROUND ( [Variación tasa de rechazo pp], 2 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v < 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 9a6252cc-8b41-54e3-add6-0b1dbfb0afbf
 
 	measure 'PPM de cliente año anterior' =
 			CALCULATE ( [PPM de cliente], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -634,12 +704,19 @@ table _Medidas
 	measure 'PPM de cliente vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [PPM de cliente año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación PPM de cliente %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [PPM de cliente año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación PPM de cliente %], 3 ), "▲ 0.0%;▼ 0.0%;0.0%" ) & " vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: c641d640-b43b-56f5-b4fe-7138a0004b41
+
+	measure 'Color PPM de cliente vs año anterior' =
+			VAR v = ROUND ( [Variación PPM de cliente %], 3 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v < 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: cffd5553-b35d-5ba7-a97c-1a5c6596f7f8
 
 	measure 'Reclamaciones año anterior' =
 			CALCULATE ( [Reclamaciones], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -656,12 +733,19 @@ table _Medidas
 	measure 'Reclamaciones vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Reclamaciones año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación reclamaciones %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Reclamaciones año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación reclamaciones %], 3 ), "▲ 0.0%;▼ 0.0%;0.0%" ) & " vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: eaad62ff-f89e-5d12-b89a-32fb8c89446f
+
+	measure 'Color Reclamaciones vs año anterior' =
+			VAR v = ROUND ( [Variación reclamaciones %], 3 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v < 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 820384e0-61a1-5dea-81ab-741cfd9e2626
 
 	measure 'Coste de no calidad año anterior' =
 			CALCULATE ( [Coste de no calidad], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -678,12 +762,19 @@ table _Medidas
 	measure 'Coste de no calidad vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Coste de no calidad año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación coste de no calidad %], "+0.0%;-0.0%;0.0%" ) & " frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Coste de no calidad año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación coste de no calidad %], 3 ), "▲ 0.0%;▼ 0.0%;0.0%" ) & " vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: 2aa102cc-403c-53b9-8919-6cf45fdb8591
+
+	measure 'Color Coste de no calidad vs año anterior' =
+			VAR v = ROUND ( [Variación coste de no calidad %], 3 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v < 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 01d11414-16b6-5d6b-bee7-86a3fc0bd52b
 
 	measure 'Coste de no calidad % año anterior' =
 			CALCULATE ( [Coste de no calidad %], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
@@ -700,12 +791,83 @@ table _Medidas
 	measure 'Coste de no calidad % vs año anterior' =
 			SWITCH (
 				TRUE (),
-				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",
-				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Coste de no calidad % año anterior] ), "Sin datos del año anterior",
-				FORMAT ( [Variación coste de no calidad pp], "+0.00;-0.00;0.00" ) & " pp frente al año anterior"
+				NOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",
+				ISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [Coste de no calidad % año anterior] ), "Sin año anterior",
+				FORMAT ( ROUND ( [Variación coste de no calidad pp], 2 ), "▲ 0.00;▼ 0.00;0.00" ) & " pp vs año anterior"
 			)
 		displayFolder: Tiempo
 		lineageTag: e8bc8d60-2573-5b8d-bc89-aa7c595a68d5
+
+	measure 'Color Coste de no calidad % vs año anterior' =
+			VAR v = ROUND ( [Variación coste de no calidad pp], 2 )
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v < 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 18047e2d-562a-5d86-a5d2-e1b843a184a4
+
+	measure 'Color Desviación EBITDA' =
+			VAR v = [Desviación EBITDA]
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#13293D", v > 0, "#22A06B", "#D64545" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 41aebb2e-e478-542e-945a-096aa84ae1c2
+
+	measure 'Color Desviación favorable' =
+			VAR v = [Desviación favorable]
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#13293D", v > 0, "#22A06B", "#D64545" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 4d26871e-30e3-5962-b5fd-8e8a9cdc061b
+
+	measure 'Color Variación ventas %' =
+			VAR v = [Variación ventas %]
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#13293D", v > 0, "#22A06B", "#D64545" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: ed0fba85-3866-5709-9e45-0479f02e341c
+
+	measure 'Color Desviación EBITDA % en banda' =
+			VAR v = [Desviación EBITDA %]
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 1a5ea374-240a-5157-8b92-364879323c51
+
+	measure 'Estado Diferencia contabilidad - ventas' =
+			IF ( ABS ( [Diferencia contabilidad - ventas] ) < 1, "✔ Cuadra", "✖ Revisar" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: ecdb4b50-8c2c-536f-8625-2beaf28c027f
+
+	measure 'Color Diferencia contabilidad - ventas' =
+			IF ( ABS ( [Diferencia contabilidad - ventas] ) < 1, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: b627cb6d-94bd-5b54-a70c-23cc8bd93d84
+
+	measure 'Estado Diferencia coste producción - contabilidad' =
+			IF ( ABS ( [Diferencia coste producción - contabilidad] ) < 1, "✔ Cuadra", "✖ Revisar" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 5e6a99ce-92cb-5e75-9012-0a0bb93ba908
+
+	measure 'Color Diferencia coste producción - contabilidad' =
+			IF ( ABS ( [Diferencia coste producción - contabilidad] ) < 1, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 57ab3ccb-52b0-5ddd-bd0f-da1dde01aa03
+
+	measure 'Estado Diferencia chatarra - rechazo' =
+			IF ( ABS ( [Diferencia chatarra - rechazo] ) < 1, "✔ Cuadra", "✖ Revisar" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 6fbc8b65-8579-5f39-b838-209430df62f7
+
+	measure 'Color Diferencia chatarra - rechazo' =
+			IF ( ABS ( [Diferencia chatarra - rechazo] ) < 1, "#6EE7B7", "#FDA4AF" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: 60c1c0a2-509c-53b3-bc81-38f31c598a3d
 
 	column Columna
 		dataType: string
