@@ -2,19 +2,20 @@
 
 Empresa: Industrial Automotive Components, S.A. (IAC). Parte de las tablas gold descritas en [fabric/README](../../fabric/README.md). Las definiciones de los KPIs vienen del [glosario](../03-gobierno/glosario-kpis.md) y los permisos de [seguridad y accesos](../03-gobierno/seguridad-y-accesos.md).
 
-> **Estado.** El modelo está generado como proyecto de Power BI en [`powerbi/`](../../powerbi/LEEME.md) y se ha probado en Power BI Desktop. Todas las medidas del apartado 6 se han comparado, con consultas DAX contra el modelo cargado, con un cálculo independiente en pandas sobre los mismos CSV, y coinciden. Los roles `Comercial` y `Planta` están implementados y probados con usuarios que no tienen asignación. Falta probarlos con usuarios reales de Entra en el servicio. El informe está descrito en [dashboard](dashboard.md).
+> **Estado.** El modelo está generado como proyecto de Power BI en [`powerbi/`](../../powerbi/LEEME.md) y se ha probado en Power BI Desktop, **salvo la parte de calidad (fase 3)**, que está generada pero sin abrir en Desktop. Las demás medidas del apartado 6 se han comparado, con consultas DAX contra el modelo cargado, con un cálculo independiente en pandas sobre los mismos CSV, y coinciden. Los roles `Comercial` y `Planta` están implementados y probados con usuarios que no tienen asignación. Falta probarlos con usuarios reales de Entra en el servicio. El informe está descrito en [dashboard](dashboard.md).
 
 ## 1. Qué es y para qué sirve
 
 Un modelo semántico es la capa entre las tablas de gold y los informes. Guarda tres cosas: **qué tablas se relacionan y cómo**, **cómo se calcula cada KPI** (medidas DAX) y **quién ve qué** (seguridad). Si el KPI se define aquí una sola vez, todos los informes dan la misma cifra.
 
-Este modelo cubre dos dominios que se cruzan en una sola vista:
+Este modelo cubre cuatro dominios que se cruzan en una sola vista:
 
 | Dominio | Pregunta que responde |
 |---|---|
 | Comercial | ¿Cuánto vendemos, a quién, con qué margen y cómo evolucionan los pedidos? |
 | Finanzas | ¿Cuál es el EBITDA, y cómo se desvía de lo presupuestado? |
 | Costes | ¿Cuánto cuesta cada pieza, cuánto se rechaza y cuál es el margen de contribución? |
+| Calidad | ¿Cuántas piezas defectuosas llegan al cliente y cuánto cuesta la no calidad? |
 
 ## 2. Decisiones de diseño
 
@@ -50,6 +51,16 @@ erDiagram
     dim_fecha ||--o{ fact_produccion : periodo
     dim_articulo ||--o{ fact_produccion : articulo_sk
     dim_planta ||--o{ fact_produccion : planta_id
+    dim_fecha ||--o{ fact_no_conformidades : fecha_deteccion
+    dim_cliente ||--o{ fact_no_conformidades : cliente_sk
+    dim_articulo ||--o{ fact_no_conformidades : articulo_sk
+    dim_planta ||--o{ fact_no_conformidades : planta_id
+    dim_defecto ||--o{ fact_no_conformidades : defecto_id
+    dim_fecha ||--o{ fact_reclamaciones : fecha_reclamacion
+    dim_cliente ||--o{ fact_reclamaciones : cliente_sk
+    dim_articulo ||--o{ fact_reclamaciones : articulo_sk
+    dim_planta ||--o{ fact_reclamaciones : planta_id
+    dim_defecto ||--o{ fact_reclamaciones : defecto_id
 ```
 
 | Desde (muchos) | Hacia (uno) | Columna | Estado |
@@ -73,10 +84,13 @@ erDiagram
 | `fact_produccion` | `dim_fecha` | `periodo` → `fecha` | Activa |
 | `fact_produccion` | `dim_articulo` | `articulo_sk` | Activa. Versión vigente en el mes |
 | `fact_produccion` | `dim_planta` | `planta_id` | Activa |
+| `fact_no_conformidades` | `dim_fecha` | `fecha_deteccion` → `fecha` | Activa |
+| `fact_reclamaciones` | `dim_fecha` | `fecha_reclamacion` → `fecha` | Activa |
+| `fact_no_conformidades` y `fact_reclamaciones` | `dim_cliente`, `dim_articulo`, `dim_planta`, `dim_defecto` | `cliente_sk`, `articulo_sk`, `planta_id`, `defecto_id` | Activas |
 
 Reglas: todas las relaciones son de **uno a muchos** con filtro en **un solo sentido** (de la dimensión al hecho). `dim_fecha` se marca como **tabla de fechas** por la columna `fecha`.
 
-`fact_calidad_dato` (resultado de las reglas de calidad de silver: lote, tabla, regla, acción, filas revisadas y afectadas) **no tiene relaciones**. Es una tabla independiente para la página *Calidad del dato*. Tampoco las tienen `seguridad_cliente` y `seguridad_planta`: están ocultas y solo las leen los roles. El modelo tiene **15 tablas** más la de medidas.
+`fact_calidad_dato` (resultado de las reglas de calidad de silver: lote, tabla, regla, acción, filas revisadas y afectadas) **no tiene relaciones**. Es una tabla independiente para la página *Calidad del dato*. Tampoco las tienen `seguridad_cliente` y `seguridad_planta`: están ocultas y solo las leen los roles. El modelo tiene **17 tablas** más la de medidas.
 
 `dim_cuenta[grupo]` se ordena por `orden_grupo`, para que la cuenta de resultados salga en su orden: ingresos, aprovisionamientos, personal, otros gastos, amortización y financieros.
 
@@ -253,6 +267,27 @@ Además, `Coste real materia prima`, `mano de obra`, `energía` y `amortización
 
 El coste por pieza mezcla piezas muy distintas (un eje frente a un soporte). Solo tiene sentido por familia o artículo. A nivel de empresa sirve para ver la tendencia.
 
+### Calidad (carpeta *Calidad*)
+
+```dax
+Piezas entregadas = CALCULATE ( SUM ( fact_ventas[cantidad] ), fact_ventas[tipo_doc] = "FACTURA" )
+Piezas defectuosas cliente = SUM ( fact_reclamaciones[unidades_defectuosas] )
+PPM de cliente =
+IF ( NOT ISEMPTY ( ALL ( fact_reclamaciones ) ),
+    DIVIDE ( [Piezas defectuosas cliente] + 0, [Piezas entregadas] ) * 1000000 )
+
+Coste de chatarra = SUM ( fact_no_conformidades[coste_chatarra] )
+Coste de retrabajo = SUM ( fact_no_conformidades[coste_retrabajo] )
+Coste de reclamaciones = SUM ( fact_reclamaciones[coste_reclamacion] )
+Coste de no calidad = [Coste de chatarra] + [Coste de retrabajo] + [Coste de reclamaciones]
+Coste de no calidad % = DIVIDE ( [Coste de no calidad], [Ventas netas] )
+```
+
+Además, `Reclamaciones`, `Reclamaciones abiertas` y `No conformidades`, y la comparación con el año anterior del PPM, las reclamaciones y el coste de no calidad.
+
+- Un mes con entregas y sin reclamaciones da **0** PPM, no vacío. Pero si el rol del usuario no ve ninguna reclamación, el PPM sale **vacío**: un 0 parecería un buen dato.
+- El coste de la chatarra ya está dentro del coste real de producción. No se resta otra vez del margen. Ver [fabric/README](../../fabric/README.md#ppm-y-coste-de-no-calidad).
+
 ### Calidad del dato (carpeta *Calidad del dato*)
 
 ```dax
@@ -283,14 +318,16 @@ Diferencia coste producción - contabilidad = [Coste real producción] - [Coste 
 
 También debe valer 0 cada mes: el coste real repartido entre artículos suma lo mismo que la contabilidad.
 
+`Diferencia chatarra - rechazo` compara las piezas de chatarra del QMS con las rechazadas en producción. También debe valer 0.
+
 ## 5. Seguridad
 
 Sigue la [matriz de accesos](../03-gobierno/seguridad-y-accesos.md). Hay cuatro roles en el modelo (`powerbi/IAC.SemanticModel/definition/roles/`).
 
 | Rol | Grupo Entra | Filtro de filas |
 |---|---|---|
-| `Comercial` | `GD_Comercial` | `dim_cliente` filtrada por `seguridad_cliente`. Sin contabilidad, presupuesto ni producción (`FALSE()`). Solo ve sus filas de `seguridad_cliente` |
-| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Sin clientes, ventas, pedidos, contabilidad ni presupuesto. Ve la producción de su planta |
+| `Comercial` | `GD_Comercial` | `dim_cliente` filtrada por `seguridad_cliente`. Sin contabilidad, presupuesto, producción ni calidad (`FALSE()`). Solo ve sus filas de `seguridad_cliente` |
+| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Sin clientes, ventas, pedidos, contabilidad ni presupuesto. Ve la producción de su planta. Al no ver clientes, tampoco ve no conformidades ni reclamaciones (decisión 5 del apartado 8) |
 | `Finanzas` | `GD_Finanzas` | Sin filtro |
 | `Direccion` | `GD_Direccion` | Sin filtro |
 
@@ -336,7 +373,7 @@ Las tablas de seguridad vienen de `asignacion_clientes` y `asignacion_plantas` (
 
 Cuando el modelo se abra en Desktop, se comprueba:
 
-Todas las cifras de esta tabla se han comprobado en Desktop. Coinciden con el cálculo independiente en pandas.
+Salvo las marcadas, las cifras de esta tabla se han comprobado en Desktop. Coinciden con el cálculo independiente en pandas.
 
 | Prueba | Resultado esperado |
 |---|---|
@@ -353,7 +390,12 @@ Todas las cifras de esta tabla se han comprobado en Desktop. Coinciden con el c�
 | Variación de 2024 | «Sin datos del año anterior» |
 | `Tasa de rechazo %` por planta | Logroño 1,19 %, Calahorra 1,99 % |
 | `Desviación coste %` por año | 1,3 / 1,4 / 2,1 % |
-| Calidad del dato | 96 reglas evaluadas, 36 con incidencias, 498 filas afectadas, 120 en cuarentena |
+| Calidad del dato | 154 reglas evaluadas, 54 con incidencias, 584 filas afectadas, 146 en cuarentena. **Sin comprobar en Desktop** desde la fase 3 |
+| `PPM de cliente` por año | 184 / 138 / 156 (total 159). **Sin comprobar en Desktop** |
+| `PPM de cliente` por planta | Logroño 148, Calahorra 167. **Sin comprobar en Desktop** |
+| `Reclamaciones` por año | 87 / 95 / 80, con 9 abiertas. **Sin comprobar en Desktop** |
+| `Coste de no calidad` por año | 825.154 / 880.152 / 887.568 €, el 1,54 / 1,51 / 1,46 % de las ventas. **Sin comprobar en Desktop** |
+| `Diferencia chatarra - rechazo` por año | 0. **Sin comprobar en Desktop** |
 | `Ventas netas` al filtrar por una planta | Suma de las dos plantas = total |
 | Cliente con cambio de segmento (por ejemplo `CLI-0003`) | Aparece con las dos versiones en el detalle y una vez en el agregado actual |
 | Filtro por planta sobre `EBITDA real` | Falta el coste de los centros generales (esperado) |
@@ -373,3 +415,5 @@ Los valores salen de las pruebas de Spark en local. Si Desktop da otra cifra, el
 2. ¿Se presupuesta también por planta? Permitiría cortar la desviación por planta.
 3. ¿Quién mantiene las tablas de seguridad y con qué frecuencia?
 4. ¿El EBITDA de dirección incluye los costes de los centros generales repartidos por planta? Hoy no se reparten.
+5. ¿Los jefes de planta ven las no conformidades y reclamaciones de su planta? La matriz les da calidad pero no clientes, y esas filas cuelgan de un cliente. Hoy no las ven.
+6. ¿Hace falta un rol para el equipo de calidad? El PPM necesita las piezas entregadas, que están en `fact_ventas` junto a los importes.

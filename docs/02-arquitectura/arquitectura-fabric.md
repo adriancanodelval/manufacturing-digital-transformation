@@ -115,6 +115,8 @@ Un **workspace por entorno**. Los elementos se nombran con prefijo por tipo y su
 | `sm_operaciones` | Producción, OEE, paradas, mantenimiento | 4 |
 | `sm_rrhh` | Plantilla, absentismo, coste de personal | 4 |
 
+Mientras el proyecto se prueba en local, calidad vive dentro de `sm_iac_ventas_finanzas`: el PPM y el coste de no calidad sobre ventas necesitan `fact_ventas`.
+
 Reglas comunes: medidas en un único lugar, tabla de fechas compartida, carpetas de visualización por área y documentación de cada medida.
 
 ## 7. Seguridad

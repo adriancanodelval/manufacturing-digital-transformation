@@ -24,8 +24,9 @@ import pandas as pd
 from informe_iac import escribe_informe
 
 TABLAS = ["dim_fecha", "dim_cliente", "dim_articulo", "dim_planta", "dim_cuenta",
-          "dim_centro_coste", "fact_ventas", "fact_pedidos", "fact_contabilidad",
-          "fact_presupuesto", "fact_produccion", "fact_calidad_dato",
+          "dim_centro_coste", "dim_defecto", "fact_ventas", "fact_pedidos", "fact_contabilidad",
+          "fact_presupuesto", "fact_produccion", "fact_no_conformidades",
+          "fact_reclamaciones", "fact_calidad_dato",
           "seguridad_cliente", "seguridad_planta"]
 # Tablas que solo usan los roles de seguridad: no se enseñan en el informe.
 TABLAS_OCULTAS = {"seguridad_cliente", "seguridad_planta"}
@@ -33,11 +34,13 @@ TABLAS_OCULTAS = {"seguridad_cliente", "seguridad_planta"}
 # Columnas que siempre son texto, aunque parezcan números (700, CC01...).
 TEXTO = {"cuenta", "centro_coste_id", "planta_id", "cliente_id", "articulo_id",
          "pedido_id", "factura_id", "cliente_sk", "articulo_sk", "lote", "fecha_lote",
-         "usuario"}
+         "usuario", "nc_id", "reclamacion_id", "defecto_id"}
 ENTERAS = {"anio", "mes", "trimestre", "semana_iso", "dia_semana", "es_laborable",
            "linea", "cantidad", "es_exportacion", "is_current", "signo",
            "condiciones_pago_dias", "es_postventa", "unidades_producidas",
-           "unidades_rechazadas", "unidades_buenas", "orden_grupo"}
+           "unidades_rechazadas", "unidades_buenas", "orden_grupo",
+           "linea_pedido", "unidades_afectadas", "unidades_chatarra", "unidades_reclamadas",
+           "unidades_defectuosas"}
 # Columnas que no se enseñan: claves técnicas e importes que se usan vía medidas.
 OCULTAS = {
     "dim_cliente": {"cliente_sk", "effective_from", "effective_to", "is_current"},
@@ -56,6 +59,12 @@ OCULTAS = {
                         "estandar_mano_obra", "estandar_energia", "estandar_amortizacion",
                         "coste_estandar", "real_materia_prima", "real_mano_obra", "real_energia",
                         "real_amortizacion", "coste_real"},
+    "dim_defecto": {"defecto_id"},
+    "fact_no_conformidades": {"cliente_sk", "articulo_sk", "defecto_id", "unidades_afectadas",
+                              "unidades_chatarra", "coste_chatarra", "coste_retrabajo"},
+    "fact_reclamaciones": {"cliente_sk", "articulo_sk", "defecto_id", "unidades_reclamadas",
+                           "unidades_defectuosas", "coste_reposicion", "coste_logistica",
+                           "cargo_cliente", "coste_reclamacion"},
 }
 
 
@@ -211,6 +220,31 @@ MEDIDAS = [
      '\t\t\t\tLEN ( fact_contabilidad[planta_id] ) > 0\n\t\t\t)', "#,0", "Control"),
     ("Diferencia coste producción - contabilidad",
      "[Coste real producción] - [Coste producción contabilidad]", "#,0.00", "Control"),
+    # Calidad (QMS). El PPM cuenta piezas entregadas en facturas: los abonos no restan.
+    # Sumar 0 hace que un mes con entregas y sin reclamaciones dé 0 y no vacío. Si el
+    # rol del usuario no ve ninguna reclamación, vacío: un 0 parecería un buen dato.
+    ("Piezas entregadas",
+     'CALCULATE ( SUM ( fact_ventas[cantidad] ), fact_ventas[tipo_doc] = "FACTURA" )', "#,0", "Calidad"),
+    ("Piezas defectuosas cliente", "SUM ( fact_reclamaciones[unidades_defectuosas] )", "#,0", "Calidad"),
+    ("PPM de cliente",
+     "IF (\n\t\t\t\tNOT ISEMPTY ( ALL ( fact_reclamaciones ) ),\n"
+     "\t\t\t\tDIVIDE ( [Piezas defectuosas cliente] + 0, [Piezas entregadas] ) * 1000000\n\t\t\t)",
+     "#,0", "Calidad"),
+    ("Reclamaciones", "COUNTROWS ( fact_reclamaciones )", "#,0", "Calidad"),
+    ("Reclamaciones abiertas",
+     "IF (\n\t\t\t\tNOT ISEMPTY ( ALL ( fact_reclamaciones ) ),\n"
+     '\t\t\t\tCALCULATE ( [Reclamaciones], fact_reclamaciones[estado] = "ABIERTA" ) + 0\n\t\t\t)',
+     "#,0", "Calidad"),
+    ("No conformidades", "COUNTROWS ( fact_no_conformidades )", "#,0", "Calidad"),
+    ("Coste de chatarra", "SUM ( fact_no_conformidades[coste_chatarra] )", "#,0", "Calidad"),
+    ("Coste de retrabajo", "SUM ( fact_no_conformidades[coste_retrabajo] )", "#,0", "Calidad"),
+    ("Coste de reclamaciones", "SUM ( fact_reclamaciones[coste_reclamacion] )", "#,0", "Calidad"),
+    ("Coste de no calidad",
+     "[Coste de chatarra] + [Coste de retrabajo] + [Coste de reclamaciones]", "#,0", "Calidad"),
+    ("Coste de no calidad %", "DIVIDE ( [Coste de no calidad], [Ventas netas] )", "0.00%", "Calidad"),
+    # Conciliación: la chatarra del QMS son las piezas rechazadas en producción.
+    ("Diferencia chatarra - rechazo",
+     "SUM ( fact_no_conformidades[unidades_chatarra] ) - [Unidades rechazadas]", "#,0", "Control"),
 ]
 
 # Comparación con el año anterior: (medida, forma). "pct" = variación en %,
@@ -220,7 +254,11 @@ COMPARATIVAS = [
     ("Entrada de pedidos", "pct"), ("Unidades producidas", "pct"),
     ("Margen bruto %", "pp"), ("EBITDA % real", "pp"), ("Peso exportación", "pp"),
     ("Margen de contribución %", "pp"), ("Tasa de rechazo %", "pp"),
+    ("PPM de cliente", "pct"), ("Reclamaciones", "pct"),
+    ("Coste de no calidad", "pct"), ("Coste de no calidad %", "pp"),
 ]
+# Porcentajes pequeños: la variación necesita dos decimales.
+DOS_DECIMALES = {"Tasa de rechazo %", "Coste de no calidad %"}
 
 
 # El año anterior cuenta si tuvo ventas. Diciembre de 2023 solo tiene pedidos
@@ -239,7 +277,7 @@ def medidas_comparativas() -> list[tuple[str, str, str, str]]:
     out = []
     for m, forma in COMPARATIVAS:
         base = m.removesuffix(" %")
-        if not base.startswith("EBITDA"):
+        if not base.startswith(("EBITDA", "PPM")):
             base = base[0].lower() + base[1:]
         anterior, var = f"{m} año anterior", f"Variación {base} {'%' if forma == 'pct' else 'pp'}"
         if m == "Ventas netas":
@@ -255,7 +293,7 @@ def medidas_comparativas() -> list[tuple[str, str, str, str]]:
                 out.append((var, f"IF ( {HAY_ANIO_ANTERIOR} && NOT ISBLANK ( [{anterior}] ), ( [{m}] - [{anterior}] ) * 100 )",
                             "0.0", "Tiempo"))
         formato = '"+0.0%;-0.0%;0.0%"' if forma == "pct" else '"+0.0;-0.0;0.0"'
-        if m == "Tasa de rechazo %":  # tasas pequeñas: dos decimales
+        if m in DOS_DECIMALES:
             formato = '"+0.00;-0.00;0.00"'
         sufijo = '" frente al año anterior"' if forma == "pct" else '" pp frente al año anterior"'
         out.append((f"{m} vs año anterior",
@@ -279,7 +317,7 @@ FILTRO_PLANTA = ("dim_planta[planta_id] IN CALCULATETABLE ( VALUES ( seguridad_p
 ROLES = {
     "Direccion": {},
     "Finanzas": {},
-    # Comercial: solo sus clientes; sin contabilidad, presupuesto ni producción.
+    # Comercial: solo sus clientes; sin contabilidad, presupuesto, producción ni calidad.
     "Comercial": {
         "dim_cliente": FILTRO_CLIENTE,
         "seguridad_cliente": "seguridad_cliente[usuario] = USERPRINCIPALNAME ()",
@@ -287,8 +325,12 @@ ROLES = {
         "fact_contabilidad": "FALSE ()",
         "fact_presupuesto": "FALSE ()",
         "fact_produccion": "FALSE ()",
+        "fact_no_conformidades": "FALSE ()",
+        "fact_reclamaciones": "FALSE ()",
     },
     # Planta: solo su planta y solo producción; sin clientes, ventas ni finanzas.
+    # Al no ver clientes tampoco ve no conformidades ni reclamaciones: esas filas
+    # cuelgan de un cliente. Decisión pendiente en modelo-semantico.md, apartado 8.
     "Planta": {
         "dim_planta": FILTRO_PLANTA,
         "seguridad_planta": "seguridad_planta[usuario] = USERPRINCIPALNAME ()",
@@ -355,6 +397,16 @@ RELACIONES = [
     ("fact_produccion.periodo", "dim_fecha.fecha", True),
     ("fact_produccion.articulo_sk", "dim_articulo.articulo_sk", True),
     ("fact_produccion.planta_id", "dim_planta.planta_id", True),
+    ("fact_no_conformidades.fecha_deteccion", "dim_fecha.fecha", True),
+    ("fact_no_conformidades.cliente_sk", "dim_cliente.cliente_sk", True),
+    ("fact_no_conformidades.articulo_sk", "dim_articulo.articulo_sk", True),
+    ("fact_no_conformidades.planta_id", "dim_planta.planta_id", True),
+    ("fact_no_conformidades.defecto_id", "dim_defecto.defecto_id", True),
+    ("fact_reclamaciones.fecha_reclamacion", "dim_fecha.fecha", True),
+    ("fact_reclamaciones.cliente_sk", "dim_cliente.cliente_sk", True),
+    ("fact_reclamaciones.articulo_sk", "dim_articulo.articulo_sk", True),
+    ("fact_reclamaciones.planta_id", "dim_planta.planta_id", True),
+    ("fact_reclamaciones.defecto_id", "dim_defecto.defecto_id", True),
 ]
 
 

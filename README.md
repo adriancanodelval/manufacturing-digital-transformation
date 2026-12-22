@@ -34,11 +34,11 @@ Rama `develop` con:
 
 - Estrategia: diagnóstico de madurez, hoja de ruta y business case.
 - Arquitectura en Fabric y gobierno del dato (modelo operativo, glosario de KPIs, seguridad).
-- Datos sintéticos de IAC con errores realistas, incluidos escandallos, producción y tablas de seguridad.
-- Capas bronze, silver y gold de ventas, clientes, pedidos, contabilidad, presupuesto, producción y costes, con historial SCD2 y pruebas locales en Spark.
-- Modelo semántico `sm_iac_ventas_finanzas` con medidas de ventas, finanzas, coste por pieza, margen de contribución y comparación con el año anterior, y seguridad por filas (roles Comercial y Planta).
-- Dashboard de Power BI de seis páginas: resumen ejecutivo, comercial, finanzas, costes y producción, calidad del dato y control del modelo. Revisado en Power BI Desktop con filtros.
-- Las fases 1 y 2 de la hoja de ruta quedan cubiertas con datos sintéticos.
+- Datos sintéticos de IAC con errores realistas, incluidos escandallos, producción, no conformidades, reclamaciones y tablas de seguridad.
+- Capas bronze, silver y gold de ventas, clientes, pedidos, contabilidad, presupuesto, producción, costes y calidad, con historial SCD2 y pruebas locales en Spark.
+- Modelo semántico `sm_iac_ventas_finanzas` con medidas de ventas, finanzas, coste por pieza, margen de contribución, PPM de cliente, coste de no calidad y comparación con el año anterior, y seguridad por filas (roles Comercial y Planta).
+- Dashboard de Power BI de siete páginas: resumen ejecutivo, comercial, finanzas, costes y producción, calidad y reclamaciones, calidad del dato y control del modelo. Revisado en Power BI Desktop con filtros, salvo la de calidad y reclamaciones, que es nueva.
+- Las fases 1 y 2 de la hoja de ruta quedan cubiertas con datos sintéticos. De la fase 3 está hecha la parte de calidad; falta la previsión de demanda.
 
 Fabric real queda en pausa: el proyecto se prueba en local.
 
