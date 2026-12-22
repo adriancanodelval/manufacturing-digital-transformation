@@ -12,8 +12,9 @@ Qué prueba:
    comprueba el historial SCD2: versiones, fechas de vigencia, claves únicas y
    estables, y que cada venta enlaza con la versión vigente en su fecha.
    Sobre el lote 2 se comprueban también pedidos, contabilidad, presupuesto,
-   escandallos, producción, coste por pieza y tablas de seguridad.
-3. Lote 3: filas malas a propósito en contabilidad y presupuesto.
+   escandallos, producción, coste por pieza, tablas de seguridad, no
+   conformidades, reclamaciones, PPM y coste de no calidad.
+3. Lote 3: filas malas a propósito en contabilidad, presupuesto y calidad.
 """
 from __future__ import annotations
 
@@ -142,6 +143,8 @@ def main() -> int:
         "unidades": total(spark, f"{cfg_ref.silver}.produccion", "unidades_producidas"),
         "asignacion_clientes": spark.table(f"{cfg_ref.silver}.asignacion_clientes").count(),
         "asignacion_plantas": spark.table(f"{cfg_ref.silver}.asignacion_plantas").count(),
+        "no_conformidades": spark.table(f"{cfg_ref.silver}.no_conformidades").count(),
+        "reclamaciones": spark.table(f"{cfg_ref.silver}.reclamaciones").count(),
     }
     spark.stop()
 
@@ -440,6 +443,87 @@ def main() -> int:
               fv.filter("coste_variable IS NULL").count() == 0
               and fv.filter("ABS(coste_variable) > ABS(coste_estandar)").count() == 0)
 
+    # ------------------------------------------------------------------ #
+    # Fase 3: no conformidades, reclamaciones, PPM y coste de no calidad
+    # ------------------------------------------------------------------ #
+    for tabla in ["no_conformidades", "reclamaciones"]:
+        comprueba(f"calidad QMS · silver: {tabla} igual que la referencia",
+                  silver2[tabla] == ref[tabla], f"{silver2[tabla]} vs {ref[tabla]}")
+        malas = {t: n for (tb, t), n in esperado.items() if tb == tabla
+                 and t not in ("fila_duplicada", "formato_defecto", "formato_fecha")}
+        motivos = {r[0]: r[1] for r in spark.table(f"{s}.cuarentena_{tabla}")
+                   .groupBy("_motivo").count().collect()}
+        comprueba(f"calidad QMS · cuarentena de {tabla}: cada fila mala en su motivo",
+                  len(malas) > 0 and motivos == malas, str(motivos))
+    for tabla, regla in [("no_conformidades", "fila_duplicada"),
+                         ("no_conformidades", "formato_defecto"),
+                         ("reclamaciones", "fila_duplicada"), ("reclamaciones", "formato_fecha")]:
+        comprueba(f"calidad: {tabla}.{regla} detectado",
+                  dq2.get((tabla, regla), 0) == inyectados(tabla, regla) > 0,
+                  f"inyectados {inyectados(tabla, regla)}, detectados {dq2.get((tabla, regla), 0)}")
+
+    fnc, frec = spark.table(f"{g}.fact_no_conformidades"), spark.table(f"{g}.fact_reclamaciones")
+    comprueba("calidad QMS · gold: los hechos no pierden ni duplican filas",
+              gold2["fact_no_conformidades"] == silver2["no_conformidades"]
+              and gold2["fact_reclamaciones"] == silver2["reclamaciones"],
+              f"{gold2['fact_no_conformidades']} y {gold2['fact_reclamaciones']}")
+    comprueba("calidad QMS · gold: todos los costes informados y no negativos",
+              fnc.filter("coste_chatarra IS NULL OR coste_chatarra < 0 OR coste_retrabajo < 0").count() == 0
+              and frec.filter("coste_reclamacion IS NULL OR coste_reclamacion < 0").count() == 0)
+    comprueba("calidad QMS · una reclamación rechazada no suma piezas ni coste",
+              frec.filter("estado = 'RECHAZADA'").count() > 0
+              and frec.filter("estado = 'RECHAZADA' AND (unidades_defectuosas != 0 "
+                              "OR coste_reclamacion != 0)").count() == 0)
+    # Cuadre entre QMS y producción: la chatarra son las piezas rechazadas.
+    cuadre_ch = spark.sql(f"""
+        SELECT COUNT(*) AS filas,
+               SUM(CASE WHEN COALESCE(p.u, 0) != COALESCE(q.u, 0) THEN 1 ELSE 0 END) AS descuadres
+        FROM (SELECT anio * 100 + mes AS p, articulo_sk, SUM(unidades_rechazadas) AS u
+              FROM {g}.fact_produccion WHERE unidades_rechazadas > 0 GROUP BY 1, 2) p
+        FULL JOIN (SELECT YEAR(fecha_deteccion) * 100 + MONTH(fecha_deteccion) AS p, articulo_sk,
+                          SUM(unidades_chatarra) AS u
+              FROM {g}.fact_no_conformidades WHERE disposicion = 'CHATARRA' GROUP BY 1, 2) q
+          ON q.p = p.p AND q.articulo_sk = p.articulo_sk""").first()
+    comprueba("calidad QMS · cuadre: chatarra = piezas rechazadas, por mes y artículo",
+              cuadre_ch.filas > 0 and cuadre_ch.descuadres == 0,
+              f"{cuadre_ch.filas} parejas, {cuadre_ch.descuadres} descuadres")
+
+    # PPM y coste de no calidad frente a un cálculo aparte sobre los CSV limpios.
+    csv_ref = {t: pd.read_csv(Path(args.limpio) / f"{t}.csv") for t in
+               ("ventas", "escandallos", "no_conformidades", "reclamaciones")}
+    esc_ref = csv_ref["escandallos"].set_index(["anio", "articulo_id"]).sum(axis=1).rename("coste")
+    nc_ref = csv_ref["no_conformidades"].assign(
+        anio=lambda d: d.fecha_deteccion.str[:4].astype(int)).join(esc_ref, on=["anio", "articulo_id"])
+    rec_ref = csv_ref["reclamaciones"].assign(
+        anio=lambda d: d.fecha_reclamacion.str[:4].astype(int)).join(esc_ref, on=["anio", "articulo_id"])
+    vta_ref = csv_ref["ventas"].assign(anio=lambda d: d.fecha_factura.str[:4].astype(int))
+    nc_ref["c"] = (nc_ref.coste * nc_ref.unidades_afectadas * (nc_ref.disposicion == "CHATARRA")
+                   + nc_ref.coste_retrabajo)
+    rec_ref["c"] = rec_ref.coste * rec_ref.unidades_defectuosas + rec_ref.coste_logistica + rec_ref.cargo_cliente
+    cnc_ref = nc_ref.groupby("anio").c.sum() + rec_ref.groupby("anio").c.sum()
+    ppm_ref = (rec_ref.groupby("anio").unidades_defectuosas.sum() * 1e6
+               / vta_ref[vta_ref.tipo_doc == "FACTURA"].groupby("anio").cantidad.sum())
+    kpi = {r.anio: r for r in spark.sql(f"""
+        SELECT v.anio, r.piezas * 1000000.0 / v.entregadas AS ppm, n.coste + r.coste AS cnc,
+               (n.coste + r.coste) / v.ventas AS pct
+        FROM (SELECT YEAR(fecha_factura) AS anio, SUM(importe_neto) AS ventas,
+                     SUM(CASE WHEN tipo_doc = 'FACTURA' THEN cantidad ELSE 0 END) AS entregadas
+              FROM {g}.fact_ventas GROUP BY 1) v
+        JOIN (SELECT YEAR(fecha_deteccion) AS anio, SUM(coste_chatarra + coste_retrabajo) AS coste
+              FROM {g}.fact_no_conformidades GROUP BY 1) n ON n.anio = v.anio
+        JOIN (SELECT YEAR(fecha_reclamacion) AS anio, SUM(unidades_defectuosas) AS piezas,
+                     SUM(coste_reclamacion) AS coste
+              FROM {g}.fact_reclamaciones GROUP BY 1) r ON r.anio = v.anio""").collect()}
+    comprueba("calidad QMS · PPM de cliente = cálculo aparte, por año",
+              len(kpi) == 3 and all(abs(float(kpi[a].ppm) - ppm_ref[a]) < 0.01 for a in kpi),
+              ", ".join(f"{a}: {float(kpi[a].ppm):.0f}" for a in sorted(kpi)))
+    comprueba("calidad QMS · coste de no calidad = cálculo aparte, por año",
+              len(kpi) == 3 and all(abs(kpi[a].cnc - cnc_ref[a]) < 0.01 for a in kpi),
+              ", ".join(f"{a}: {kpi[a].cnc:,.0f} €" for a in sorted(kpi)))
+    comprueba("calidad QMS · coste de no calidad entre el 1 % y el 3 % de las ventas",
+              all(0.01 <= r.pct <= 0.03 for r in kpi.values()),
+              ", ".join(f"{a}: {kpi[a].pct:.2%}" for a in sorted(kpi)))
+
     # Idempotencia: repetir silver y gold no cambia el resultado.
     antes = (cli.count(), art.count(), {r[0] for r in cli.select("cliente_sk").collect()})
     filas_antes = {**silver2, **gold2}
@@ -464,7 +548,7 @@ def main() -> int:
 
 
     # ------------------------------------------------------------------ #
-    # Lote 3: filas malas a propósito en contabilidad y presupuesto
+    # Lote 3: filas malas a propósito en contabilidad, presupuesto y calidad
     # ------------------------------------------------------------------ #
     dir_lote3 = trabajo / "lote3"
     shutil.rmtree(dir_lote3, ignore_errors=True)
@@ -487,6 +571,32 @@ def main() -> int:
     ], columns=pre.columns)
     dup_pre = pre.iloc[[0]]
     pd.concat([pre, malas_pre, dup_pre]).to_csv(dir_lote3 / "presupuesto.csv", index=False)
+
+    # Calidad: sobre una fila buena se cambia un campo cada vez. Son los motivos
+    # que los datos sintéticos no traen.
+    def con_filas_malas(tabla: str, cambios: list[tuple[str, dict]]) -> dict[str, int]:
+        df = pd.read_csv(dir_lote3 / f"{tabla}.csv", dtype=str, keep_default_na=False)
+        buena = df.iloc[0].to_dict()
+        malas = pd.DataFrame([{**buena, **campos} for _, campos in cambios], columns=df.columns)
+        pd.concat([df, malas]).to_csv(dir_lote3 / f"{tabla}.csv", index=False)
+        return {motivo: 1 for motivo, _ in cambios}
+
+    claves_malas_qms = [("cliente_huerfano", {"cliente_id": "CLI-9999"}),
+                        ("articulo_huerfano", {"articulo_id": "ART-99999"}),
+                        ("planta_huerfana", {"planta_id": "P99"}),
+                        ("defecto_huerfano", {"defecto_id": "DEF-99"}),
+                        ("cierre_anterior", {"fecha_cierre": "2020-01-01"})]
+    nuevos_qms = {
+        "no_conformidades": con_filas_malas("no_conformidades", [
+            *claves_malas_qms, ("fecha_invalida", {"fecha_deteccion": "2026-13-45"}),
+            ("coste_invalido", {"coste_retrabajo": "-5"}),
+            ("disposicion_desconocida", {"disposicion": "REGALO"})]),
+        "reclamaciones": con_filas_malas("reclamaciones", [
+            *claves_malas_qms, ("fecha_invalida", {"fecha_reclamacion": "2026-13-45"}),
+            ("unidades_invalidas", {"unidades_reclamadas": "0"}),
+            ("coste_invalido", {"cargo_cliente": ""}),
+            ("estado_desconocido", {"estado": "PERDIDA"})]),
+    }
 
     cfg3 = Config.local(str(dir_lote3), LOTE3)
     bronze_ingesta.ingestar(spark, cfg3)
@@ -512,6 +622,15 @@ def main() -> int:
            for r in spark.table(f"{s}.dq_resultados").filter(f"lote = '{LOTE3}'").collect()}
     comprueba("lote 3 · el registro de calidad anota la clave duplicada del presupuesto",
               dq3.get(("presupuesto", "clave_duplicada")) == 1, str(dq3.get(("presupuesto", "clave_duplicada"))))
+
+    for tabla, nuevos in nuevos_qms.items():
+        motivos = {r[0]: r[1] for r in spark.table(f"{s}.cuarentena_{tabla}")
+                   .groupBy("_motivo").count().collect()}
+        previos = {t: n for (tb, t), n in esperado.items() if tb == tabla
+                   and t not in ("fila_duplicada", "formato_defecto", "formato_fecha")}
+        comprueba(f"lote 3 · {tabla}: cada fila mala cae en su motivo y silver no cambia",
+                  motivos == {**previos, **nuevos} and silver3[tabla] == silver2[tabla],
+                  f"{len(nuevos)} motivos nuevos, {silver3[tabla]} en silver")
 
     # ------------------------------------------------------------------ #
     # Muestra de negocio

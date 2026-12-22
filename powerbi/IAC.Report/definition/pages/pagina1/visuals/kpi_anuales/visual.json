@@ -183,6 +183,48 @@
               },
               "queryRef": "_Medidas.Desviación coste %",
               "nativeQueryRef": "Desviación coste %"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Medidas"
+                    }
+                  },
+                  "Property": "PPM de cliente"
+                }
+              },
+              "queryRef": "_Medidas.PPM de cliente",
+              "nativeQueryRef": "PPM de cliente"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Medidas"
+                    }
+                  },
+                  "Property": "Coste de no calidad %"
+                }
+              },
+              "queryRef": "_Medidas.Coste de no calidad %",
+              "nativeQueryRef": "Coste de no calidad %"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Medidas"
+                    }
+                  },
+                  "Property": "Diferencia chatarra - rechazo"
+                }
+              },
+              "queryRef": "_Medidas.Diferencia chatarra - rechazo",
+              "nativeQueryRef": "Diferencia chatarra - rechazo"
             }
           ]
         }

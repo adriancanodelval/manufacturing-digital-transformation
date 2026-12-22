@@ -13,4 +13,8 @@ role Comercial
 
 	tablePermission fact_produccion = FALSE ()
 
+	tablePermission fact_no_conformidades = FALSE ()
+
+	tablePermission fact_reclamaciones = FALSE ()
+
 	annotation PBI_Id = 36cde6b1f3315622b70259056b22da87
