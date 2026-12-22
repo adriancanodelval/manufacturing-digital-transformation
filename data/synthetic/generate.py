@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generador de datos sintéticos de Industrial Automotive Components (IAC).
 
-Produce CSV con maestros, pedidos, ventas, contabilidad y presupuesto de
-una empresa ficticia de componentes metálicos para automoción (~60 M€).
+Produce CSV con maestros, pedidos, ventas, contabilidad, presupuesto,
+producción y calidad de una empresa ficticia de componentes metálicos para automoción (~60 M€).
 
 Uso:
     python3 generate.py --out output --seed 42
@@ -104,6 +104,33 @@ JEFES_PLANTA = [("jefe.logrono@iac.example", "P01"),
                 ("jefe.calahorra@iac.example", "P02"),
                 ("director.operaciones@iac.example", "P01"),
                 ("director.operaciones@iac.example", "P02")]
+
+# Calidad (QMS). Catálogo de defectos: código, descripción y categoría.
+DEFECTOS = pd.DataFrame([
+    ("DEF-01", "Fuera de cota", "Dimensional"),
+    ("DEF-02", "Rebaba", "Acabado"),
+    ("DEF-03", "Rugosidad excesiva", "Acabado"),
+    ("DEF-04", "Poro o grieta de material", "Material"),
+    ("DEF-05", "Soldadura defectuosa", "Proceso"),
+    ("DEF-06", "Deformación de estampación", "Proceso"),
+    ("DEF-07", "Golpe o daño de transporte", "Logística"),
+    ("DEF-08", "Pieza mezclada o mal etiquetada", "Logística"),
+], columns=["defecto_id", "descripcion", "categoria"])
+# Peso de cada defecto según el proceso de la planta. En fábrica no aparecen
+# los de logística, que solo ve el cliente.
+PESO_DEFECTO_INTERNO = {
+    "P01": (0.45, 0.20, 0.22, 0.13, 0.00, 0.00, 0.00, 0.00),
+    "P02": (0.18, 0.15, 0.00, 0.07, 0.35, 0.25, 0.00, 0.00),
+}
+PESO_DEFECTO_CLIENTE = {
+    "P01": (0.36, 0.16, 0.12, 0.12, 0.00, 0.00, 0.12, 0.12),
+    "P02": (0.16, 0.12, 0.00, 0.06, 0.28, 0.16, 0.11, 0.11),
+}
+# Parte de los lotes mensuales con piezas que se recuperan con retrabajo.
+TASA_RETRABAJO = {"P01": 0.10, "P02": 0.16}
+# Probabilidad de que una línea de factura acabe en reclamación. Mejora cada año.
+TASA_RECLAMACION = {"P01": 0.020, "P02": 0.032}
+MEJORA_RECLAMACION = {2024: 1.10, 2025: 1.00, 2026: 0.90}
 
 NOMBRE_A = ["Nord", "Iber", "Euro", "Alpen", "Baltic", "Rhein", "Atlan",
             "Meseta", "Lusi", "Gallia", "Tatra", "Vistula", "Adria", "Danub"]
@@ -349,6 +376,174 @@ def build_asignaciones(clientes):
     return clientes_asig, plantas_asig
 
 
+def _linea_de_pedido(ventas, pedidos):
+    """Añade a cada factura la línea y la fecha del pedido que factura.
+
+    El generador crea una factura por línea de pedido, en el mismo orden: la
+    factura número n corresponde a la fila n de pedidos.
+    """
+    n = ventas.factura_id.str.removeprefix("FAC-").astype(int) - 1
+    ped = pedidos.loc[n]
+    return ventas.assign(linea_pedido=ped.linea.values, fecha_pedido=ped.fecha_pedido.values)
+
+
+def _cierre(rng, fecha, minimo, maximo):
+    """Fecha de cierre, o None si el caso sigue abierto al final del periodo."""
+    cierre = fecha + pd.Timedelta(days=int(rng.integers(minimo, maximo + 1)))
+    fin = pd.Timestamp(START_YEAR + N_YEARS - 1, 12, 31)
+    return cierre.strftime("%Y-%m-%d") if cierre <= fin else None
+
+
+def build_no_conformidades(rng, produccion, ventas, pedidos, articulos):
+    """No conformidades internas: lo que la fábrica detecta antes de entregar.
+
+    - CHATARRA: una por artículo y mes con rechazo. Sus unidades son las
+      rechazadas en producción, así las dos fuentes deben cuadrar.
+    - RETRABAJO: piezas recuperadas. No cuentan como rechazo y llevan el coste
+      de repasarlas.
+    Cada una se asigna a una línea de pedido servida ese mes.
+    """
+    v = _linea_de_pedido(ventas, pedidos)
+    v = v[v.tipo_doc == "FACTURA"].assign(periodo=v.fecha_factura.str[:7])
+    lineas = {k: g.to_dict("records") for k, g in v.groupby(["periodo", "articulo_id"])}
+    coste = articulos.set_index("articulo_id").coste_estandar
+    codigos = DEFECTOS.defecto_id.to_numpy()
+
+    rows = []
+
+    def anade(r, disposicion, unidades, coste_retrabajo):
+        candidatas = lineas[(r.periodo, r.articulo_id)]
+        lin = candidatas[int(rng.integers(len(candidatas)))]
+        # Se detecta al fabricar: dentro del mes, tras el pedido y antes de facturar.
+        desde = max(pd.Timestamp(f"{r.periodo}-01"),
+                    pd.Timestamp(lin["fecha_pedido"]) + pd.Timedelta(days=1))
+        dias = (pd.Timestamp(lin["fecha_factura"]) - desde).days
+        fecha = desde + pd.Timedelta(days=int(rng.integers(0, dias + 1)))
+        rows.append((fecha.strftime("%Y-%m-%d"), r.planta_id, r.articulo_id,
+                     lin["pedido_id"], lin["linea_pedido"], lin["cliente_id"],
+                     rng.choice(codigos, p=PESO_DEFECTO_INTERNO[r.planta_id]),
+                     disposicion, unidades, coste_retrabajo, _cierre(rng, fecha, 1, 20)))
+
+    for r in produccion.itertuples():
+        if r.unidades_rechazadas > 0:
+            anade(r, "CHATARRA", r.unidades_rechazadas, 0.0)
+        if rng.random() < TASA_RETRABAJO[r.planta_id]:
+            unidades = max(1, int(round(r.unidades_producidas * rng.uniform(0.01, 0.05))))
+            anade(r, "RETRABAJO", unidades,
+                  round(unidades * coste[r.articulo_id] * rng.uniform(0.15, 0.40), 2))
+
+    nc = pd.DataFrame(rows, columns=[
+        "fecha_deteccion", "planta_id", "articulo_id", "pedido_id", "linea_pedido",
+        "cliente_id", "defecto_id", "disposicion", "unidades_afectadas",
+        "coste_retrabajo", "fecha_cierre"])
+    nc = nc.sort_values("fecha_deteccion", kind="stable").reset_index(drop=True)
+    nc.insert(0, "nc_id", [f"NC-{i + 1:06d}" for i in nc.index])
+    return nc
+
+
+def build_reclamaciones(rng, ventas, pedidos):
+    """Reclamaciones de cliente sobre líneas ya entregadas.
+
+    `unidades_defectuosas` son las confirmadas tras el análisis: cero si la
+    reclamación se rechaza, y las reclamadas mientras sigue abierta.
+    """
+    v = _linea_de_pedido(ventas, pedidos)
+    v = v[v.tipo_doc == "FACTURA"]
+    codigos = DEFECTOS.defecto_id.to_numpy()
+    fin = pd.Timestamp(START_YEAR + N_YEARS - 1, 12, 31)
+    rows = []
+    for r in v.itertuples():
+        prob = TASA_RECLAMACION[r.planta_id] * MEJORA_RECLAMACION[int(r.fecha_factura[:4])]
+        if rng.random() >= prob:
+            continue
+        fecha = pd.Timestamp(r.fecha_factura) + pd.Timedelta(days=int(rng.integers(3, 46)))
+        if fecha > fin:
+            continue
+        reclamadas = max(1, int(round(r.cantidad * rng.uniform(0.002, 0.012))))
+        cierre = _cierre(rng, fecha, 10, 60)
+        if cierre is None:
+            estado, defectuosas = "ABIERTA", reclamadas
+        elif rng.random() < 0.12:
+            estado, defectuosas = "RECHAZADA", 0
+        else:
+            estado = "ACEPTADA"
+            defectuosas = max(1, int(round(reclamadas * rng.uniform(0.6, 1.0))))
+        logistica = cargo = 0.0
+        if estado == "ACEPTADA":
+            # Transporte urgente y selección; y lo que factura el cliente por la
+            # incidencia, con pocos casos caros (parada de su línea).
+            logistica = round(float(rng.uniform(120, 900)), 2)
+            cargo = round(float(min(rng.lognormal(6.6, 0.9), 25000)), 2)
+        rows.append((fecha.strftime("%Y-%m-%d"), r.cliente_id, r.pedido_id, r.linea_pedido,
+                     r.factura_id, r.articulo_id, r.planta_id,
+                     rng.choice(codigos, p=PESO_DEFECTO_CLIENTE[r.planta_id]),
+                     reclamadas, defectuosas, estado, cierre, logistica, cargo))
+    rec = pd.DataFrame(rows, columns=[
+        "fecha_reclamacion", "cliente_id", "pedido_id", "linea_pedido", "factura_id",
+        "articulo_id", "planta_id", "defecto_id", "unidades_reclamadas",
+        "unidades_defectuosas", "estado", "fecha_cierre", "coste_logistica", "cargo_cliente"])
+    rec = rec.sort_values("fecha_reclamacion", kind="stable").reset_index(drop=True)
+    rec.insert(0, "reclamacion_id", [f"REC-{i + 1:05d}" for i in rec.index])
+    return rec
+
+
+def inject_errors_calidad(rng, no_conformidades, reclamaciones):
+    """Errores de calidad en no conformidades y reclamaciones.
+
+    Los errores de formato se corrigen en silver. Las filas malas se añaden (no
+    sustituyen a una buena), así silver debe dar lo mismo que sin errores.
+    """
+    log = []
+
+    def anota(tabla, claves, tipo, detalle):
+        log.extend((tabla, c, tipo, detalle) for c in claves)
+
+    nc, rec = no_conformidades.copy(), reclamaciones.copy()
+
+    def muestra(df, n):
+        return df.loc[rng.choice(df.index, n, replace=False)].copy()
+
+    # Filas malas, tomadas de las buenas antes de tocar los formatos.
+    nc_unid = muestra(nc, 4)
+    nc_unid["unidades_afectadas"] = 0
+    anota("no_conformidades", nc_unid.nc_id, "unidades_invalidas", "Unidades afectadas igual a cero")
+    nc_ped = muestra(nc, 3)
+    nc_ped["pedido_id"] = "PED-9999999"
+    anota("no_conformidades", nc_ped.nc_id, "pedido_huerfano", "Pedido que no existe")
+    nc_dup = muestra(nc, 6)
+    anota("no_conformidades", nc_dup.nc_id, "fila_duplicada", "No conformidad repetida")
+
+    rec_unid = muestra(rec, 2)
+    rec_unid["unidades_defectuosas"] = rec_unid["unidades_reclamadas"] + 3
+    anota("reclamaciones", rec_unid.reclamacion_id, "defectuosas_mayor_que_reclamadas",
+          "Más piezas confirmadas que reclamadas")
+    rec_ped = muestra(rec, 2)
+    rec_ped["pedido_id"] = "PED-9999999"
+    anota("reclamaciones", rec_ped.reclamacion_id, "pedido_huerfano", "Pedido que no existe")
+    rec_cli = muestra(rec, 2)
+    rec_cli["cliente_id"] = np.where(rec_cli.cliente_id == "CLI-0001", "CLI-0002", "CLI-0001")
+    anota("reclamaciones", rec_cli.reclamacion_id, "cliente_distinto_del_pedido",
+          "El cliente no es el del pedido")
+    rec_dup = muestra(rec, 3)
+    anota("reclamaciones", rec_dup.reclamacion_id, "fila_duplicada", "Reclamación repetida")
+
+    # Formatos: defecto en minúsculas y fecha en dd/mm/aaaa.
+    idx = rng.choice(nc.index, 15, replace=False)
+    nc.loc[idx, "defecto_id"] = " " + nc.loc[idx, "defecto_id"].str.lower()
+    anota("no_conformidades", nc.loc[idx, "nc_id"], "formato_defecto",
+          "Código de defecto en minúsculas y con espacios")
+    idx = rng.choice(rec.index, 6, replace=False)
+    rec.loc[idx, "fecha_reclamacion"] = pd.to_datetime(
+        rec.loc[idx, "fecha_reclamacion"]).dt.strftime("%d/%m/%Y")
+    anota("reclamaciones", rec.loc[idx, "reclamacion_id"], "formato_fecha",
+          "Fecha en formato dd/mm/aaaa")
+
+    nc = pd.concat([nc, nc_unid, nc_ped, nc_dup], ignore_index=True)
+    rec = pd.concat([rec, rec_unid, rec_ped, rec_cli, rec_dup], ignore_index=True)
+    registro = pd.DataFrame(log, columns=["tabla", "clave", "tipo_error", "detalle"])
+    return nc, rec, registro
+
+
 def inject_errors_costes(rng, escandallos, produccion, asig_clientes):
     """Errores de calidad en escandallos, producción y asignaciones.
 
@@ -507,13 +702,20 @@ def main() -> None:
     produccion = build_produccion(rng_costes, ventas, articulos)
     asig_clientes, asig_plantas = build_asignaciones(clientes)
 
+    # Calidad, igual: generador propio para no alterar las tablas anteriores.
+    rng_calidad = np.random.default_rng(args.seed + 2000)
+    no_conformidades = build_no_conformidades(rng_calidad, produccion, ventas, pedidos, articulos)
+    reclamaciones = build_reclamaciones(rng_calidad, ventas, pedidos)
+
     registro = pd.DataFrame(columns=["tabla", "clave", "tipo_error", "detalle"])
     if not args.sin_errores:
         clientes, articulos, pedidos, ventas, registro = inject_errors(
             rng, clientes, articulos, pedidos, ventas)
         escandallos, produccion, asig_clientes, registro_costes = inject_errors_costes(
             rng_costes, escandallos, produccion, asig_clientes)
-        registro = pd.concat([registro, registro_costes], ignore_index=True)
+        no_conformidades, reclamaciones, registro_calidad = inject_errors_calidad(
+            rng_calidad, no_conformidades, reclamaciones)
+        registro = pd.concat([registro, registro_costes, registro_calidad], ignore_index=True)
 
     salidas = {
         "dim_fecha": fecha, "dim_planta": PLANTAS,
@@ -523,6 +725,8 @@ def main() -> None:
         "asientos_contables": mayor, "presupuesto": presupuesto,
         "escandallos": escandallos, "produccion": produccion,
         "asignacion_clientes": asig_clientes, "asignacion_plantas": asig_plantas,
+        "dim_defecto": DEFECTOS, "no_conformidades": no_conformidades,
+        "reclamaciones": reclamaciones,
         "errores_inyectados": registro,
     }
     for nombre, df in salidas.items():
