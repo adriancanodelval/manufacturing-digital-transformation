@@ -3,9 +3,9 @@
   "name": "reglas",
   "position": {
     "x": 445,
-    "y": 244,
+    "y": 258,
     "z": 0,
-    "height": 460,
+    "height": 446,
     "width": 811,
     "tabOrder": 0
   },
@@ -318,6 +318,20 @@
       "columnFormatting": [
         {
           "properties": {
+            "alignment": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Right'"
+                }
+              }
+            },
+            "styleHeader": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
             "dataBars": {
               "positiveColor": {
                 "solid": {

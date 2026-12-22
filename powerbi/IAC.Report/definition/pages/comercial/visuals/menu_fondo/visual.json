@@ -1,13 +1,13 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
-  "name": "cab_logo",
+  "name": "menu_fondo",
   "position": {
-    "x": 18,
-    "y": 3,
-    "z": 1,
-    "height": 44,
-    "width": 98,
-    "tabOrder": 1
+    "x": 0,
+    "y": 0,
+    "z": 0,
+    "height": 52,
+    "width": 1280,
+    "tabOrder": 0
   },
   "visual": {
     "visualType": "image",
@@ -21,7 +21,7 @@
                 "ResourcePackageItem": {
                   "PackageName": "RegisteredResources",
                   "PackageType": 1,
-                  "ItemName": "logo_iac.svg"
+                  "ItemName": "barra.svg"
                 }
               }
             }
@@ -34,7 +34,7 @@
             "imageScalingType": {
               "expr": {
                 "Literal": {
-                  "Value": "'Fit'"
+                  "Value": "'Fill'"
                 }
               }
             }

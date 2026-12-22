@@ -225,7 +225,8 @@ def visual(nombre: str, tipo: str, x: int, y: int, ancho: int, alto: int, consul
 MARGEN, HUECO = 24, 16
 X0, ANCHO_C = MARGEN, 1280 - 2 * MARGEN   # área de contenido (x inicial, ancho)
 ALTO_BARRA = 52
-Y_BANDA, ALTO_BANDA = 124, 104
+Y_FILTROS, ALTO_FILTROS = 58, 72           # menos alto recorta el desplegable en Desktop
+Y_BANDA, ALTO_BANDA = 138, 104
 Y0, Y_FIN = Y_BANDA + ALTO_BANDA + HUECO, 704   # inicio y final del contenido
 ANIO_INICIAL = 2026                       # año elegido al abrir el informe
 
@@ -295,13 +296,18 @@ def _menu() -> dict:
 
 
 def cabecera(titulo: str, subtitulo: str) -> list[dict]:
-    """Barra oscura con logo y menú; debajo, título y subtítulo de la página."""
+    """Barra oscura con logo y menú; debajo, título y subtítulo de la página.
+
+    `menu_fondo` y `menu_marca` conservan el nombre que tenían la franja y la marca
+    del menú lateral: si alguien copia el proyecto encima de una versión antigua,
+    las sustituyen en vez de quedarse debajo.
+    """
     return [
-        _imagen("cab_fondo", 0, 0, 1280, ALTO_BARRA, "barra.svg", z=0, escala="Fill"),
-        _imagen("cab_logo", 18, 3, 98, 44, LOGO),
+        _imagen("menu_fondo", 0, 0, 1280, ALTO_BARRA, "barra.svg", z=0, escala="Fill"),
+        _imagen("menu_marca", 18, 3, 98, 44, LOGO),
         _menu(),
-        _texto("cab_titulo", X0, 58, 560, 36, titulo, 18, True, AZUL_NOCHE),
-        _texto("cab_sub", X0, 92, 560, 24, subtitulo, 10, False, TEXTO_SUAVE),
+        _texto("cab_titulo", X0, 66, 560, 36, titulo, 18, True, AZUL_NOCHE),
+        _texto("cab_sub", X0, 100, 560, 24, subtitulo, 10, False, TEXTO_SUAVE),
     ]
 
 
@@ -319,7 +325,7 @@ def segmentador(nombre, x, ancho, entidad, prop, titulo):
     caja = _caja(titulo)
     caja["title"] = [_props(show=True, text=titulo, fontColor=TEXTO_SUAVE, fontSize=9.0, bold=False)]
     caja["padding"] = [_props(top=3.0, bottom=2.0, left=8.0, right=8.0)]
-    vis = visual(nombre, "slicer", x, 60, ancho, 56, {"Values": {"projections": [campo]}},
+    vis = visual(nombre, "slicer", x, Y_FILTROS, ancho, ALTO_FILTROS, {"Values": {"projections": [campo]}},
                  objetos=objetos, contenedor=caja, z=3)
     # El mismo filtro se comparte entre las páginas que lo tienen.
     vis["visual"]["syncGroup"] = {"groupName": prop, "fieldChanges": True, "filterChanges": True}
@@ -420,16 +426,22 @@ def _consulta(categoria: dict | None, medidas: list) -> dict:
     return {"Category": {"projections": [categoria]}, **q} if categoria else q
 
 
-def barras(nombre, x, y, ancho, alto, titulo, subtitulo, categoria, medida, unidades=None, decimales=None):
-    """Barras horizontales ordenadas, con el color más intenso cuanto mayor es el valor."""
+def barras(nombre, x, y, ancho, alto, titulo, subtitulo, categoria, medida, unidades=None, decimales=None,
+           dentro=False):
+    """Barras horizontales ordenadas, con el color más intenso cuanto mayor es el valor.
+
+    `dentro` pone el valor en blanco al final de la barra. Es para medidas con
+    valores parecidos: todas las barras son largas y fuera no cabe la etiqueta.
+    """
+    etiquetas = _etiquetas(unidades, decimales, **({"color": "#FFFFFF", "labelPosition": "InsideEnd"} if dentro else {}))
     degradado = {"solid": {"color": {"expr": {"FillRule": {
         "Input": med(medida)["field"], "FillRule": {"linearGradient2": {
-            "min": {"color": {"Literal": {"Value": f"'{CIAN}'"}}},
+            "min": {"color": {"Literal": {"Value": f"'{AZUL_IAC if dentro else CIAN}'"}}},
             "max": {"color": {"Literal": {"Value": f"'{AZUL_BANDA}'"}}},
             "nullColoringStrategy": {"strategy": {"Literal": {"Value": "'asZero'"}}}}}}}}}}
     return visual(nombre, "clusteredBarChart", x, y, ancho, alto, _consulta(categoria, [medida]),
                   objetos={**_ejes(False, True), "legend": [_props(show=False)],
-                           "labels": _etiquetas(unidades, decimales),
+                           "labels": etiquetas,
                            "dataPoint": [{"properties": {"fill": degradado}, "selector": CADA_FILA}]},
                   orden=_orden(medida), contenedor=_caja(titulo, subtitulo))
 
@@ -459,6 +471,7 @@ def area(nombre, x, y, ancho, alto, titulo, subtitulo, categoria, colores, etiqu
          unidades=None, decimales=None):
     """Evolución: la primera medida es la protagonista; las demás, de referencia en discontinua."""
     ejes = _ejes(True)
+    ejes["valueAxis"][0]["properties"].update(_props(start=0.0)["properties"])  # sin esto, Desktop recorta el eje
     if unidades is not None:
         ejes["valueAxis"][0]["properties"].update(
             _props(labelDisplayUnits=unidades, labelPrecision=decimales or 0)["properties"])
@@ -500,16 +513,22 @@ def _estilo_tabla() -> dict:
     }
 
 
+def _formato_columnas(medidas: list[str], barras_en=()) -> list[dict]:
+    """Cabecera de las columnas numéricas a la derecha, como sus cifras, y barras de datos."""
+    barras_datos = {"dataBars": {
+        "positiveColor": _color(AZUL_PALIDO), "negativeColor": _color("#F3B4B4"), "axisColor": _color(BORDE),
+        "reverseDirection": _lit("false"), "hideText": _lit("false")}}
+    return [{"properties": {**_props(alignment="Right", styleHeader=True)["properties"],
+                            **(barras_datos if m in barras_en else {})}, "selector": _de(m)} for m in medidas]
+
+
 def tabla(nombre, x, y, ancho, alto, titulo, subtitulo, columnas_, medidas, orden=None, barras_en=(),
           colores=None, totales=True):
     """Tabla con cabecera oscura, barras de datos en `barras_en` y color por medida en `colores`."""
     objetos = _estilo_tabla()
     objetos["total"] = [_props(totals=totales, fontColor=AZUL_NOCHE, backColor="#E8F1F9", bold=True)]
-    if barras_en:
-        objetos["columnFormatting"] = [{"properties": {"dataBars": {
-            "positiveColor": _color(AZUL_PALIDO), "negativeColor": _color("#F3B4B4"), "axisColor": _color(BORDE),
-            "reverseDirection": _lit("false"), "hideText": _lit("false")}}, "selector": _de(m)}
-            for m in barras_en]
+    nombres = [m["nativeQueryRef"] if isinstance(m, dict) else m for m in medidas]
+    objetos["columnFormatting"] = _formato_columnas(nombres, barras_en)
     for m, c in (colores or {}).items():
         objetos["values"].append({"properties": {"fontColor": _color_medida(c)},
                                   "selector": {**CADA_FILA, **_de(m)}})
@@ -580,7 +599,7 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
                  mes, {"EBITDA real": AZUL_IAC, "EBITDA presupuesto": NARANJA}, unidades=MILES),
         anillo("ventas_planta", xd, y2, wd, h2, "Ventas por planta", "Peso sobre el total", ciudad, ["Ventas netas"]),
         barras("margen_familia", xe, y2, we, h2, "Margen bruto por familia", "% sobre ventas netas",
-               familia, "Margen bruto %"),
+               familia, "Margen bruto %", dentro=True),
     ]
 
     # Comercial
@@ -611,6 +630,7 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
     (xa, wa), (xb, wb) = _cols(1, 1)
     (xc, wc), (xd, wd) = _cols(3, 2)
     pyg_objetos = _estilo_tabla()
+    pyg_objetos["columnFormatting"] = _formato_columnas(["Importe real", "Importe presupuesto", "Desviación favorable"])
     pyg_objetos["values"].append({"properties": {"fontColor": _color_medida("Color Desviación favorable")},
                                   "selector": {**CADA_FILA, **_de("Desviación favorable")}})
     finanzas = [
@@ -663,7 +683,7 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
                           med("Margen de contribución %", "Margen contribución %")],
               orden=_orden("Unidades buenas"), barras_en=["Unidades buenas", "Tasa de rechazo %"]),
         barras("contribucion_familia", xd, y2, wd, h2, "Margen de contribución", "% por familia",
-               familia, "Margen de contribución %"),
+               familia, "Margen de contribución %", dentro=True),
     ]
 
     # Calidad y reclamaciones
