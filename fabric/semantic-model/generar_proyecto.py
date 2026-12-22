@@ -21,7 +21,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from informe_iac import escribe_informe
+from informe_iac import (AZUL_NOCHE, ROJO, ROJO_CLARO, SUAVE_CLARO, VERDE, VERDE_CLARO,
+                         escribe_informe)
 
 TABLAS = ["dim_fecha", "dim_cliente", "dim_articulo", "dim_planta", "dim_cuenta",
           "dim_centro_coste", "dim_defecto", "fact_ventas", "fact_pedidos", "fact_contabilidad",
@@ -118,6 +119,11 @@ def tabla_tmdl(nombre: str, df: pd.DataFrame) -> str:
         out.append(f"\t\tlineageTag: {uid(f'col/{nombre}/{c}')}")
         out.append("\t\tsummarizeBy: none")
         out.append(f"\t\tsourceColumn: {c}\n")
+    if nombre == "dim_fecha":
+        # Nombre corto para los ejes. Es una columna calculada: no está en el CSV.
+        out += ["\tcolumn mes_corto = LEFT ( dim_fecha[nombre_mes], 3 )", "\t\tdataType: string",
+                f"\t\tlineageTag: {uid('col/dim_fecha/mes_corto')}", "\t\tsummarizeBy: none",
+                "\t\tsortByColumn: mes\n"]
     tipos_m = ", ".join(f'{{"{c}", {M_TIPO[t]}}}' for c, t in cols.items())
     out += [
         f"\tpartition {nombre} = m",
@@ -257,6 +263,9 @@ COMPARATIVAS = [
     ("PPM de cliente", "pct"), ("Reclamaciones", "pct"),
     ("Coste de no calidad", "pct"), ("Coste de no calidad %", "pp"),
 ]
+# En estas medidas, bajar es mejorar.
+MENOS_ES_MEJOR = {"Tasa de rechazo %", "PPM de cliente", "Reclamaciones", "Coste de no calidad",
+                  "Coste de no calidad %"}
 # Porcentajes pequeños: la variación necesita dos decimales.
 DOS_DECIMALES = {"Tasa de rechazo %", "Coste de no calidad %"}
 
@@ -292,20 +301,48 @@ def medidas_comparativas() -> list[tuple[str, str, str, str]]:
             else:
                 out.append((var, f"IF ( {HAY_ANIO_ANTERIOR} && NOT ISBLANK ( [{anterior}] ), ( [{m}] - [{anterior}] ) * 100 )",
                             "0.0", "Tiempo"))
-        formato = '"+0.0%;-0.0%;0.0%"' if forma == "pct" else '"+0.0;-0.0;0.0"'
+        formato = '"▲ 0.0%;▼ 0.0%;0.0%"' if forma == "pct" else '"▲ 0.0;▼ 0.0;0.0"'
         if m in DOS_DECIMALES:
-            formato = '"+0.00;-0.00;0.00"'
-        sufijo = '" frente al año anterior"' if forma == "pct" else '" pp frente al año anterior"'
+            formato = '"▲ 0.00;▼ 0.00;0.00"'
+        # Texto y color parten del valor redondeado: 0,004 pp es "0,00" en gris, no una subida.
+        redondeo = f"ROUND ( [{var}], {3 if forma == 'pct' else 2 if m in DOS_DECIMALES else 1} )"
+        sufijo = '" vs año anterior"' if forma == "pct" else '" pp vs año anterior"'
         out.append((f"{m} vs año anterior",
                     "SWITCH (\n\t\t\t\tTRUE (),\n"
-                    '\t\t\t\tNOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año para comparar",\n'
-                    f'\t\t\t\tISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [{anterior}] ), "Sin datos del año anterior",\n'
-                    f"\t\t\t\tFORMAT ( [{var}], {formato} ) & {sufijo}\n\t\t\t)",
+                    '\t\t\t\tNOT HASONEVALUE ( dim_fecha[anio] ), "Elige un año",\n'
+                    f'\t\t\t\tISBLANK ( [Ventas netas año anterior] ) || ISBLANK ( [{anterior}] ), "Sin año anterior",\n'
+                    f"\t\t\t\tFORMAT ( {redondeo}, {formato} ) & {sufijo}\n\t\t\t)",
                     "", "Tiempo"))
+        # Color de esa línea sobre la banda oscura: verde si mejora, rojo si empeora.
+        mejor = "<" if m in MENOS_ES_MEJOR else ">"
+        out.append((f"Color {m} vs año anterior",
+                    f"VAR v = {redondeo}\n\t\t\tRETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, \"{SUAVE_CLARO}\", "
+                    f"v {mejor} 0, \"{VERDE_CLARO}\", \"{ROJO_CLARO}\" )", "", "Formato"))
     return out
 
 
 MEDIDAS += medidas_comparativas()
+
+
+def medidas_formato() -> list[tuple[str, str, str, str]]:
+    """Medidas ocultas que solo dan color o estado a los visuales."""
+    def color(medida, verde, rojo, neutro):
+        return (f"VAR v = [{medida}]\n\t\t\tRETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "
+                f"\"{neutro}\", v > 0, \"{verde}\", \"{rojo}\" )")
+    out = [(f"Color {m}", color(m, VERDE, ROJO, AZUL_NOCHE), "", "Formato")
+           for m in ("Desviación EBITDA", "Desviación favorable", "Variación ventas %")]
+    out.append(("Color Desviación EBITDA % en banda",
+                color("Desviación EBITDA %", VERDE_CLARO, ROJO_CLARO, SUAVE_CLARO), "", "Formato"))
+    # Conciliaciones: por debajo de 1 € o 1 pieza se considera cuadrado (redondeo).
+    for m in ("Diferencia contabilidad - ventas", "Diferencia coste producción - contabilidad",
+              "Diferencia chatarra - rechazo"):
+        out.append((f"Estado {m}", f'IF ( ABS ( [{m}] ) < 1, "✔ Cuadra", "✖ Revisar" )', "", "Formato"))
+        out.append((f"Color {m}",
+                    f'IF ( ABS ( [{m}] ) < 1, "{VERDE_CLARO}", "{ROJO_CLARO}" )', "", "Formato"))
+    return out
+
+
+MEDIDAS += medidas_formato()
 
 # Seguridad por filas. Ver docs/03-gobierno/seguridad-y-accesos.md.
 # Dirección y Finanzas no llevan filtro. Los grupos de Entra se asignan a cada
@@ -367,6 +404,8 @@ def tabla_medidas() -> str:
         out.append(f"\t\t\t{dax}")
         if fmt:
             out.append(f"\t\tformatString: {fmt}")
+        if carpeta == "Formato":
+            out.append("\t\tisHidden")
         out.append(f"\t\tdisplayFolder: {carpeta}")
         out.append(f"\t\tlineageTag: {uid('medida/' + nombre)}\n")
     out += ["\tcolumn Columna",
