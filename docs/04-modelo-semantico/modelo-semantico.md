@@ -163,7 +163,7 @@ El `IF` deja el margen vacío a quien no ve los costes. Sin él, la resta daría
 Ventas netas YTD = TOTALYTD ( [Ventas netas], dim_fecha[fecha] )
 
 Ventas netas año anterior =
-CALCULATE ( [Ventas netas], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+CALCULATE ( [Ventas netas], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 
 Variación ventas % =
 IF ( HASONEVALUE ( dim_fecha[anio] ),
@@ -172,10 +172,12 @@ IF ( HASONEVALUE ( dim_fecha[anio] ),
 
 Sin un año elegido, `SAMEPERIODLASTYEAR` compararía tres años con otros tres y daría variaciones del 50 %. Por eso la variación solo se calcula dentro de un año.
 
+`dim_fecha[es_cerrado]` vale 1 hasta el último mes con ventas. Así, con un año a medias, se compara solo con los mismos meses del año anterior.
+
 **Comparación con el año anterior en las tarjetas.** Para ventas, ingresos, EBITDA, entrada de pedidos y unidades producidas hay tres medidas: `<medida> año anterior`, `Variación <medida> %` y un texto `<medida> vs año anterior`. Para las que ya son un porcentaje (margen bruto, EBITDA %, peso de exportación, margen de contribución, tasa de rechazo) la variación va en puntos porcentuales (`pp`). Por ejemplo:
 
 ```dax
-EBITDA real año anterior = CALCULATE ( [EBITDA real], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+EBITDA real año anterior = CALCULATE ( [EBITDA real], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 
 Variación EBITDA real % =
 IF ( HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ),
@@ -448,7 +450,7 @@ Salvo las marcadas, las cifras de esta tabla se han comprobado en Desktop. Coinc
 | Variación de 2024 | «Sin año anterior» |
 | `Tasa de rechazo %` por planta | Logroño 1,19 %, Calahorra 1,99 % |
 | `Desviación coste %` por año | 1,3 / 1,4 / 2,1 % |
-| Calidad del dato | 154 reglas evaluadas, 54 con incidencias, 584 filas afectadas, 146 en cuarentena. **Sin comprobar en Desktop** desde la fase 3 |
+| Calidad del dato | 77 reglas evaluadas, 27 con incidencias, 292 filas afectadas, 73 en cuarentena, en la última carga. Cada carga revisa todos los datos, así que las cargas no se suman. **Sin comprobar en Desktop** |
 | `PPM de cliente` por año | 184 / 138 / 156 (total 159). En Desktop solo se ha comprobado el total |
 | `PPM de cliente` por planta | Logroño 148, Calahorra 167. **Sin comprobar en Desktop** |
 | `Reclamaciones` por año | 87 / 95 / 80, con 9 abiertas. En Desktop solo se han comprobado el total (262) y las abiertas |

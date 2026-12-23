@@ -17,6 +17,7 @@ Los datos son sintéticos.
 
 Las tablas se leen de los CSV de `powerbi/datos/` de la rama `main`, directamente desde GitHub (parámetro `RutaDatos`).
 Un cambio en los datos llega al informe cuando se fusiona en `main`.
+El día 1 de cada mes se añade solo el mes terminado ([automatización](../docs/05-automatizacion/automatizacion.md)): pulsa **Actualizar** para verlo.
 Los CSV son la exportación de la capa gold de `fabric/`.
 Para usar tus propios CSV cambia el parámetro `RutaDatos` en *Transformar datos → Administrar parámetros*.
 

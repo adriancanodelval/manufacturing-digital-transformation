@@ -78,6 +78,13 @@ table dim_fecha
 		lineageTag: e5a12183-4065-586c-a84b-d152ea09c886
 		summarizeBy: none
 
+	column es_cerrado = IF ( dim_fecha[fecha] <= EOMONTH ( MAX ( fact_ventas[fecha_factura] ), 0 ), 1, 0 )
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 034ee329-1b5d-56c3-834d-5d6e0e08f412
+		summarizeBy: none
+
 	partition dim_fecha = m
 		mode: import
 		source =

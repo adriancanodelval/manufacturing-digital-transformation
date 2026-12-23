@@ -6,8 +6,13 @@ producción y calidad de una empresa ficticia de componentes metálicos para aut
 
 Uso:
     python3 generate.py --out output --seed 42
+    python3 generate.py --out output --hasta 2027-01
 
 Todo es ficticio. Con la misma semilla se obtiene siempre el mismo resultado.
+
+Los años 2024 a 2026 son la base. Con --hasta se añaden meses detrás: cada mes nuevo
+usa su propio generador aleatorio, así que los meses anteriores no cambian. Solo se
+conservan los tres últimos años completos y el que está en curso.
 """
 from __future__ import annotations
 
@@ -20,6 +25,12 @@ import pandas as pd
 START_YEAR = 2024
 N_YEARS = 3
 ANNUAL_REVENUE = {2024: 54e6, 2025: 57e6, 2026: 60e6}  # € netos
+CRECIMIENTO = 0.04   # crecimiento anual de los meses añadidos después de la base
+FIN_BASE = pd.Period(f"{START_YEAR + N_YEARS - 1}-12", freq="M")
+ANIOS_COMPLETOS = 3  # años cerrados que se conservan, además del año en curso
+# Uno de cada cuatro meses nuevos trae una incidencia: un lote de pedidos con un
+# cliente que no existe. Sirve para probar los avisos.
+PROB_INCIDENCIA = 0.25
 N_CLIENTES = 60
 N_ARTICULOS = 400
 EXPORT_SHARE = 0.65
@@ -137,10 +148,31 @@ NOMBRE_A = ["Nord", "Iber", "Euro", "Alpen", "Baltic", "Rhein", "Atlan",
 NOMBRE_B = ["Motors", "Automotive", "Systems", "Chassis", "Drive", "Mobility"]
 
 
-def build_fecha() -> pd.DataFrame:
-    # Llega un año más allá de los datos: la previsión de demanda mira hacia delante.
-    dates = pd.date_range(f"{START_YEAR - 1}-12-01",
-                          f"{START_YEAR + N_YEARS}-12-31", freq="D")
+def ingresos_anuales(anio: int) -> float:
+    ultimo = max(ANNUAL_REVENUE)
+    return ANNUAL_REVENUE.get(anio, ANNUAL_REVENUE[ultimo] * (1 + CRECIMIENTO) ** (anio - ultimo))
+
+
+def primer_anio(hasta: pd.Period) -> int:
+    """Primer año que se conserva. En diciembre el año en curso ya cuenta como completo."""
+    return (hasta + 1).year - ANIOS_COMPLETOS
+
+
+def primer_mes_pedidos(hasta: pd.Period) -> pd.Period:
+    """Las ventas de enero vienen de pedidos de noviembre y diciembre anteriores."""
+    return max(pd.Period(f"{START_YEAR - 1}-12", freq="M"),
+               pd.Period(f"{primer_anio(hasta) - 1}-11", freq="M"))
+
+
+def rng_mes(seed: int, mes: pd.Period, uso: int) -> np.random.Generator:
+    """Generador propio de cada mes añadido y de cada uso (ventas, contabilidad...)."""
+    return np.random.default_rng([seed, mes.year, mes.month, uso])
+
+
+def build_fecha(hasta: pd.Period) -> pd.DataFrame:
+    # Llega hasta final del año que alcanza la previsión de demanda, a seis meses.
+    dates = pd.date_range(primer_mes_pedidos(hasta).start_time,
+                          f"{(hasta + 6).year}-12-31", freq="D")
     return pd.DataFrame({
         "fecha": dates.strftime("%Y-%m-%d"),
         "anio": dates.year,
@@ -213,7 +245,8 @@ def build_clientes(rng: np.random.Generator):
     return clientes, share
 
 
-def build_pedidos_y_ventas(rng, clientes, share, articulos):
+def build_condiciones(rng, clientes, share, articulos):
+    """Artículos que compra cada cliente y su factor de precio."""
     portafolio = {}
     for i, cid in enumerate(clientes["cliente_id"]):
         n_art = int(np.clip(6 + share[i] * 400, 6, 30))
@@ -221,18 +254,21 @@ def build_pedidos_y_ventas(rng, clientes, share, articulos):
 
     factor_precio = dict(zip(clientes["cliente_id"],
                              rng.uniform(0.95, 1.05, N_CLIENTES)))
+    return portafolio, factor_precio
+
+
+def build_pedidos_y_ventas(rng, clientes, share, articulos, condiciones, periodos,
+                           n_pedido=0, n_factura=0):
+    """Pedidos de los meses indicados y sus facturas, también las que caen después."""
+    portafolio, factor_precio = condiciones
     dto = dict(zip(clientes["cliente_id"], clientes["descuento_pct"]))
     pedidos, ventas = [], []
-    n_pedido = n_factura = 0
-
-    # Se empieza en diciembre del año anterior: sus pedidos se facturan en enero.
-    periodos = [(START_YEAR - 1, 12)] + [
-        (a, m) for a in range(START_YEAR, START_YEAR + N_YEARS) for m in range(1, 13)]
-    for anio, mes in periodos:
+    for periodo in periodos:
+        anio, mes = periodo.year, periodo.month
         anio_ref = max(anio, START_YEAR)
         inflacion = 1.01 ** (anio_ref - START_YEAR)
         for i, cid in enumerate(clientes["cliente_id"]):
-            objetivo = (ANNUAL_REVENUE[anio_ref] * ORDER_SCALE * share[i]
+            objetivo = (ingresos_anuales(anio_ref) * ORDER_SCALE * share[i]
                         * SEASON[mes - 1] / 12 * rng.uniform(0.88, 1.12))
             k = int(np.clip(objetivo / 15000, 1, 60))
             reparto = rng.dirichlet(np.ones(k)) * objetivo
@@ -276,11 +312,6 @@ def build_pedidos_y_ventas(rng, clientes, share, articulos):
         "factura_id", "linea", "fecha_factura", "pedido_id", "cliente_id",
         "articulo_id", "planta_id", "cantidad", "precio_unitario",
         "descuento_pct", "importe_neto", "coste_estandar", "tipo_doc"])
-    # Solo se contabilizan facturas dentro del periodo.
-    inicio = f"{START_YEAR}-01-01"
-    limite = f"{START_YEAR + N_YEARS - 1}-12-31"
-    ventas = ventas[(ventas.fecha_factura >= inicio)
-                    & (ventas.fecha_factura <= limite)].reset_index(drop=True)
     return pedidos, ventas
 
 
@@ -332,7 +363,7 @@ def build_contabilidad(rng, ventas):
     return mayor, presupuesto
 
 
-def build_escandallos(rng, articulos):
+def build_escandallos(rng, articulos, anios):
     """Coste estándar de cada artículo por componente y año.
 
     La suma de los componentes es el coste estándar del artículo con la subida
@@ -342,7 +373,7 @@ def build_escandallos(rng, articulos):
     for a in articulos.itertuples():
         reparto = np.array(REPARTO_COSTE[a.planta_id]) * rng.uniform(0.9, 1.1, 4)
         reparto = reparto / reparto.sum()
-        for anio in range(START_YEAR, START_YEAR + N_YEARS):
+        for anio in anios:
             total = a.coste_estandar * 1.01 ** (anio - START_YEAR)
             rows.append((anio, a.articulo_id, *[round(total * s, 4) for s in reparto]))
     return pd.DataFrame(rows, columns=["anio", "articulo_id", *COMPONENTES])
@@ -389,10 +420,7 @@ def _linea_de_pedido(ventas, pedidos):
 
 
 def _cierre(rng, fecha, minimo, maximo):
-    """Fecha de cierre, o None si el caso sigue abierto al final del periodo."""
-    cierre = fecha + pd.Timedelta(days=int(rng.integers(minimo, maximo + 1)))
-    fin = pd.Timestamp(START_YEAR + N_YEARS - 1, 12, 31)
-    return cierre.strftime("%Y-%m-%d") if cierre <= fin else None
+    return fecha + pd.Timedelta(days=int(rng.integers(minimo, maximo + 1)))
 
 
 def build_no_conformidades(rng, produccion, ventas, pedidos, articulos):
@@ -423,7 +451,8 @@ def build_no_conformidades(rng, produccion, ventas, pedidos, articulos):
         rows.append((fecha.strftime("%Y-%m-%d"), r.planta_id, r.articulo_id,
                      lin["pedido_id"], lin["linea_pedido"], lin["cliente_id"],
                      rng.choice(codigos, p=PESO_DEFECTO_INTERNO[r.planta_id]),
-                     disposicion, unidades, coste_retrabajo, _cierre(rng, fecha, 1, 20)))
+                     disposicion, unidades, coste_retrabajo,
+                     _cierre(rng, fecha, 1, 20).strftime("%Y-%m-%d")))
 
     for r in produccion.itertuples():
         if r.unidades_rechazadas > 0:
@@ -437,55 +466,72 @@ def build_no_conformidades(rng, produccion, ventas, pedidos, articulos):
         "fecha_deteccion", "planta_id", "articulo_id", "pedido_id", "linea_pedido",
         "cliente_id", "defecto_id", "disposicion", "unidades_afectadas",
         "coste_retrabajo", "fecha_cierre"])
-    nc = nc.sort_values("fecha_deteccion", kind="stable").reset_index(drop=True)
-    nc.insert(0, "nc_id", [f"NC-{i + 1:06d}" for i in nc.index])
-    return nc
+    return nc.sort_values("fecha_deteccion", kind="stable")
 
 
-def build_reclamaciones(rng, ventas, pedidos):
-    """Reclamaciones de cliente sobre líneas ya entregadas.
+def build_reclamaciones(rng, ventas, pedidos, seed):
+    """Reclamaciones de cliente sobre líneas ya entregadas, con su desenlace.
 
     `unidades_defectuosas` son las confirmadas tras el análisis: cero si la
-    reclamación se rechaza, y las reclamadas mientras sigue abierta.
+    reclamación se rechaza. Lo que ocurre después de la base se sortea con un
+    generador propio de cada factura, para no mover los sorteos de las demás.
     """
     v = _linea_de_pedido(ventas, pedidos)
     v = v[v.tipo_doc == "FACTURA"]
     codigos = DEFECTOS.defecto_id.to_numpy()
-    fin = pd.Timestamp(START_YEAR + N_YEARS - 1, 12, 31)
+    fin_base = FIN_BASE.end_time
+    mejora_final = MEJORA_RECLAMACION[max(MEJORA_RECLAMACION)]
     rows = []
     for r in v.itertuples():
-        prob = TASA_RECLAMACION[r.planta_id] * MEJORA_RECLAMACION[int(r.fecha_factura[:4])]
+        prob = (TASA_RECLAMACION[r.planta_id]
+                * MEJORA_RECLAMACION.get(int(r.fecha_factura[:4]), mejora_final))
         if rng.random() >= prob:
             continue
         fecha = pd.Timestamp(r.fecha_factura) + pd.Timedelta(days=int(rng.integers(3, 46)))
-        if fecha > fin:
-            continue
-        reclamadas = max(1, int(round(r.cantidad * rng.uniform(0.002, 0.012))))
-        cierre = _cierre(rng, fecha, 10, 60)
-        if cierre is None:
-            estado, defectuosas = "ABIERTA", reclamadas
-        elif rng.random() < 0.12:
+        propio = np.random.default_rng([seed, int(r.factura_id.removeprefix("FAC-"))])
+        sorteo = propio if fecha > fin_base else rng
+        reclamadas = max(1, int(round(r.cantidad * sorteo.uniform(0.002, 0.012))))
+        cierre = _cierre(sorteo, fecha, 10, 60)
+        desenlace = propio if cierre > fin_base else rng
+        if desenlace.random() < 0.12:
             estado, defectuosas = "RECHAZADA", 0
         else:
             estado = "ACEPTADA"
-            defectuosas = max(1, int(round(reclamadas * rng.uniform(0.6, 1.0))))
+            defectuosas = max(1, int(round(reclamadas * desenlace.uniform(0.6, 1.0))))
         logistica = cargo = 0.0
         if estado == "ACEPTADA":
             # Transporte urgente y selección; y lo que factura el cliente por la
             # incidencia, con pocos casos caros (parada de su línea).
-            logistica = round(float(rng.uniform(120, 900)), 2)
-            cargo = round(float(min(rng.lognormal(6.6, 0.9), 25000)), 2)
+            logistica = round(float(desenlace.uniform(120, 900)), 2)
+            cargo = round(float(min(desenlace.lognormal(6.6, 0.9), 25000)), 2)
         rows.append((fecha.strftime("%Y-%m-%d"), r.cliente_id, r.pedido_id, r.linea_pedido,
                      r.factura_id, r.articulo_id, r.planta_id,
-                     rng.choice(codigos, p=PESO_DEFECTO_CLIENTE[r.planta_id]),
-                     reclamadas, defectuosas, estado, cierre, logistica, cargo))
+                     sorteo.choice(codigos, p=PESO_DEFECTO_CLIENTE[r.planta_id]),
+                     reclamadas, defectuosas, estado, cierre.strftime("%Y-%m-%d"),
+                     logistica, cargo))
     rec = pd.DataFrame(rows, columns=[
         "fecha_reclamacion", "cliente_id", "pedido_id", "linea_pedido", "factura_id",
         "articulo_id", "planta_id", "defecto_id", "unidades_reclamadas",
         "unidades_defectuosas", "estado", "fecha_cierre", "coste_logistica", "cargo_cliente"])
+    return rec
+
+
+def casos_a_fecha(nc, rec, fin: str):
+    """Numera los casos y los deja como se veían el día `fin`: lo que se cierra después
+    sigue abierto, sin piezas confirmadas ni costes."""
+    nc = nc.reset_index(drop=True)
+    nc.insert(0, "nc_id", [f"NC-{i + 1:06d}" for i in nc.index])
+    nc["fecha_cierre"] = nc.fecha_cierre.where(nc.fecha_cierre <= fin, None)
+
     rec = rec.sort_values("fecha_reclamacion", kind="stable").reset_index(drop=True)
     rec.insert(0, "reclamacion_id", [f"REC-{i + 1:05d}" for i in rec.index])
-    return rec
+    rec = rec[rec.fecha_reclamacion <= fin].copy()
+    abierta = rec.fecha_cierre > fin
+    rec.loc[abierta, "estado"] = "ABIERTA"
+    rec.loc[abierta, "unidades_defectuosas"] = rec.loc[abierta, "unidades_reclamadas"]
+    rec.loc[abierta, ["coste_logistica", "cargo_cliente"]] = 0.0
+    rec["fecha_cierre"] = rec.fecha_cierre.where(~abierta, None)
+    return nc, rec
 
 
 def inject_errors_calidad(rng, no_conformidades, reclamaciones):
@@ -601,6 +647,60 @@ def inject_errors_costes(rng, escandallos, produccion, asig_clientes):
     return esc, prod, asig, registro
 
 
+def _errores_pedidos(rng, pedidos, anota, huerfanos=0.002, minimo=3):
+    """Cantidad inválida, fecha en otro formato, cliente inexistente y duplicados."""
+    pedidos = pedidos.copy()
+    n = len(pedidos)
+    for i in rng.choice(pedidos.index, max(minimo, int(n * 0.003)), replace=False):
+        pedidos.at[i, "cantidad"] = int(rng.choice([0, -1]))
+        anota("pedidos", f"{pedidos.at[i, 'pedido_id']}-{pedidos.at[i, 'linea']}",
+              "cantidad_invalida", "Cantidad cero o negativa")
+    pedidos["fecha_pedido"] = pedidos["fecha_pedido"].astype(object)
+    for i in rng.choice(pedidos.index, max(minimo, int(n * 0.005)), replace=False):
+        f = pd.Timestamp(pedidos.at[i, "fecha_pedido"])
+        pedidos.at[i, "fecha_pedido"] = f.strftime("%d/%m/%Y")
+        anota("pedidos", f"{pedidos.at[i, 'pedido_id']}-{pedidos.at[i, 'linea']}",
+              "formato_fecha", "Fecha en formato dd/mm/aaaa")
+    for i in rng.choice(pedidos.index, max(min(2, minimo), int(n * huerfanos)), replace=False):
+        pedidos.at[i, "cliente_id"] = "CLI-9999"
+        anota("pedidos", f"{pedidos.at[i, 'pedido_id']}-{pedidos.at[i, 'linea']}",
+              "cliente_huerfano", "Cliente que no existe en el maestro")
+    dup_p = pedidos.loc[rng.choice(pedidos.index, max(minimo, int(n * 0.003)),
+                                   replace=False)]
+    for _, r in dup_p.iterrows():
+        anota("pedidos", f"{r.pedido_id}-{r.linea}", "fila_duplicada",
+              "Línea de pedido repetida")
+    return pd.concat([pedidos, dup_p], ignore_index=True)
+
+
+def _errores_ventas(rng, ventas, anota):
+    """Código en minúsculas y filas duplicadas."""
+    ventas = ventas.copy()
+    m = len(ventas)
+    for i in rng.choice(ventas.index, max(3, int(m * 0.005)), replace=False):
+        ventas.at[i, "articulo_id"] = ventas.at[i, "articulo_id"].lower()
+        anota("ventas", ventas.at[i, "factura_id"], "codigo_minusculas",
+              "Código de artículo en minúsculas")
+    dup_v = ventas.loc[rng.choice(ventas.index, max(3, int(m * 0.003)),
+                                  replace=False)]
+    for _, r in dup_v.iterrows():
+        anota("ventas", r.factura_id, "fila_duplicada", "Factura repetida")
+    return pd.concat([ventas, dup_v], ignore_index=True)
+
+
+def inject_errors_mes(rng, pedidos, ventas):
+    """Errores de un mes añadido. A veces, una incidencia: un lote con cliente inexistente."""
+    log = []
+
+    def anota(*fila):
+        log.append(fila)
+
+    huerfanos = rng.uniform(0.04, 0.08) if rng.random() < PROB_INCIDENCIA else 0.002
+    pedidos = _errores_pedidos(rng, pedidos, anota, huerfanos, minimo=1)
+    ventas = _errores_ventas(rng, ventas, anota)
+    return pedidos, ventas, pd.DataFrame(log, columns=["tabla", "clave", "tipo_error", "detalle"])
+
+
 def inject_errors(rng, clientes, articulos, pedidos, ventas):
     """Inserta errores de calidad realistas y devuelve un registro de ellos."""
     log = []
@@ -610,8 +710,6 @@ def inject_errors(rng, clientes, articulos, pedidos, ventas):
 
     clientes = clientes.copy()
     articulos = articulos.copy()
-    pedidos = pedidos.copy()
-    ventas = ventas.copy()
 
     # Clientes: país nulo, nombre con espacios, duplicados con variante.
     for i in rng.choice(clientes.index, 3, replace=False):
@@ -639,98 +737,143 @@ def inject_errors(rng, clientes, articulos, pedidos, ventas):
               "Coste estándar igual a cero")
         articulos.at[i, "coste_estandar"] = 0.0
 
-    # Pedidos: cantidad inválida, fecha en otro formato, cliente inexistente, duplicados.
-    n = len(pedidos)
-    for i in rng.choice(pedidos.index, max(3, int(n * 0.003)), replace=False):
-        pedidos.at[i, "cantidad"] = int(rng.choice([0, -1]))
-        anota("pedidos", f"{pedidos.at[i, 'pedido_id']}-{pedidos.at[i, 'linea']}",
-              "cantidad_invalida", "Cantidad cero o negativa")
-    pedidos["fecha_pedido"] = pedidos["fecha_pedido"].astype(object)
-    for i in rng.choice(pedidos.index, max(3, int(n * 0.005)), replace=False):
-        f = pd.Timestamp(pedidos.at[i, "fecha_pedido"])
-        pedidos.at[i, "fecha_pedido"] = f.strftime("%d/%m/%Y")
-        anota("pedidos", f"{pedidos.at[i, 'pedido_id']}-{pedidos.at[i, 'linea']}",
-              "formato_fecha", "Fecha en formato dd/mm/aaaa")
-    for i in rng.choice(pedidos.index, max(2, int(n * 0.002)), replace=False):
-        pedidos.at[i, "cliente_id"] = "CLI-9999"
-        anota("pedidos", f"{pedidos.at[i, 'pedido_id']}-{pedidos.at[i, 'linea']}",
-              "cliente_huerfano", "Cliente que no existe en el maestro")
-    dup_p = pedidos.loc[rng.choice(pedidos.index, max(3, int(n * 0.003)),
-                                   replace=False)]
-    for _, r in dup_p.iterrows():
-        anota("pedidos", f"{r.pedido_id}-{r.linea}", "fila_duplicada",
-              "Línea de pedido repetida")
-    pedidos = pd.concat([pedidos, dup_p], ignore_index=True)
-
-    # Ventas: código en minúsculas y filas duplicadas.
-    m = len(ventas)
-    for i in rng.choice(ventas.index, max(3, int(m * 0.005)), replace=False):
-        ventas.at[i, "articulo_id"] = ventas.at[i, "articulo_id"].lower()
-        anota("ventas", ventas.at[i, "factura_id"], "codigo_minusculas",
-              "Código de artículo en minúsculas")
-    dup_v = ventas.loc[rng.choice(ventas.index, max(3, int(m * 0.003)),
-                                  replace=False)]
-    for _, r in dup_v.iterrows():
-        anota("ventas", r.factura_id, "fila_duplicada", "Factura repetida")
-    ventas = pd.concat([ventas, dup_v], ignore_index=True)
+    pedidos = _errores_pedidos(rng, pedidos, anota)
+    ventas = _errores_ventas(rng, ventas, anota)
 
     registro = pd.DataFrame(log, columns=["tabla", "clave", "tipo_error", "detalle"])
     return clientes, articulos, pedidos, ventas, registro
 
 
+def _iso(fechas: pd.Series) -> pd.Series:
+    """Fecha en aaaa-mm-dd, también si venía en dd/mm/aaaa."""
+    f = fechas.astype(str)
+    return f.where(~f.str.contains("/"), f.str[6:] + "-" + f.str[3:5] + "-" + f.str[:2])
+
+
+def quita_anios_antiguos(t: dict[str, pd.DataFrame], hasta: pd.Period) -> dict[str, pd.DataFrame]:
+    """Deja solo los años que se conservan. Un año sale entero: si saliera mes a mes, la
+    comparación con el año anterior enfrentaría un año completo con uno a medias."""
+    anio = primer_anio(hasta)
+    inicio = f"{anio}-01-01"
+    facturas = t["ventas"].loc[t["ventas"].fecha_factura >= inicio, "factura_id"]
+    filtros = {
+        "pedidos": lambda d: _iso(d.fecha_pedido) >= primer_mes_pedidos(hasta).strftime("%Y-%m-01"),
+        "ventas": lambda d: d.fecha_factura >= inicio,
+        "asientos_contables": lambda d: d.fecha >= inicio,
+        "presupuesto": lambda d: d.anio >= anio,
+        "escandallos": lambda d: d.anio >= anio,
+        "produccion": lambda d: d.periodo >= inicio[:7],
+        "no_conformidades": lambda d: _iso(d.fecha_deteccion) >= inicio,
+        "reclamaciones": lambda d: d.factura_id.isin(facturas),
+    }
+    return {n: d[filtros[n](d)] if n in filtros else d for n, d in t.items()}
+
+
+def genera(seed: int = 42, hasta: str | None = None, errores: bool = True) -> dict[str, pd.DataFrame]:
+    """Todas las tablas, con datos hasta el mes indicado (por defecto, el fin de la base)."""
+    hasta = pd.Period(hasta, freq="M") if hasta else FIN_BASE
+    if hasta < FIN_BASE:
+        raise ValueError(f"El último mes no puede ser anterior a {FIN_BASE}")
+    meses_nuevos = list(pd.period_range(FIN_BASE + 1, hasta, freq="M"))
+    fin = hasta.end_time.strftime("%Y-%m-%d")
+    rng = np.random.default_rng(seed)
+
+    articulos = build_articulos(rng)
+    clientes, share = build_clientes(rng)
+    condiciones = build_condiciones(rng, clientes, share, articulos)
+    # Se empieza en diciembre del año anterior: sus pedidos se facturan en enero.
+    periodos = pd.period_range(f"{START_YEAR - 1}-12", FIN_BASE, freq="M")
+    pedidos_base, facturas = build_pedidos_y_ventas(rng, clientes, share, articulos, condiciones, periodos)
+    pedidos_mes = {}
+    pedidos = pedidos_base
+    for mes in meses_nuevos:
+        pedidos_mes[mes], nuevas = build_pedidos_y_ventas(
+            rng_mes(seed, mes, 1), clientes, share, articulos, condiciones, [mes],
+            n_pedido=int(pedidos.pedido_id.iloc[-1].removeprefix("PED-")), n_factura=len(pedidos))
+        pedidos = pd.concat([pedidos, pedidos_mes[mes]], ignore_index=True)
+        facturas = pd.concat([facturas, nuevas], ignore_index=True)
+
+    # Solo se contabilizan facturas dentro del periodo.
+    def ventas_entre(desde, hasta_dia):
+        return facturas[(facturas.fecha_factura >= desde)
+                        & (facturas.fecha_factura <= hasta_dia)].reset_index(drop=True)
+
+    ventas_base = ventas_entre(f"{START_YEAR}-01-01", FIN_BASE.end_time.strftime("%Y-%m-%d"))
+    ventas_mes = {m: ventas_entre(m.strftime("%Y-%m-01"), m.end_time.strftime("%Y-%m-%d"))
+                  for m in meses_nuevos}
+
+    # Costes y seguridad usan su propio generador aleatorio: así las tablas
+    # anteriores salen idénticas a las de versiones previas del generador.
+    # Calidad, igual.
+    mayor, presupuesto = build_contabilidad(rng, ventas_base)
+    rng_costes = np.random.default_rng(seed + 1000)
+    escandallos = build_escandallos(rng_costes, articulos, range(START_YEAR, START_YEAR + N_YEARS))
+    produccion = build_produccion(rng_costes, ventas_base, articulos)
+    asig_clientes, asig_plantas = build_asignaciones(clientes)
+    rng_calidad = np.random.default_rng(seed + 2000)
+    nc = build_no_conformidades(rng_calidad, produccion, ventas_base, pedidos, articulos)
+    rec = build_reclamaciones(rng_calidad, ventas_base, pedidos, seed + 2000)
+    n_nc = len(nc)
+
+    mayor_n, presupuesto_n, produccion_n = [], [], []
+    for mes, v in ventas_mes.items():
+        m, p = build_contabilidad(rng_mes(seed, mes, 2), v)
+        prod = build_produccion(rng_mes(seed, mes, 3), v, articulos)
+        rng_qms = rng_mes(seed, mes, 4)
+        nc = pd.concat([nc, build_no_conformidades(rng_qms, prod, v, pedidos, articulos)])
+        rec = pd.concat([rec, build_reclamaciones(rng_qms, v, pedidos, seed + 2000)])
+        mayor_n.append(m)
+        presupuesto_n.append(p)
+        produccion_n.append(prod)
+    nc, rec = casos_a_fecha(nc, rec, fin)
+    es_base = rec.fecha_reclamacion <= FIN_BASE.end_time.strftime("%Y-%m-%d")
+    nc_base, nc_n, rec_base, rec_n = nc[:n_nc], nc[n_nc:], rec[es_base], rec[~es_base]
+    # Los años nuevos repiten el reparto de componentes de cada artículo: misma semilla.
+    escandallos_n = build_escandallos(np.random.default_rng(seed + 1000), articulos,
+                                      range(FIN_BASE.year + 1, hasta.year + 1))
+
+    registros = [pd.DataFrame(columns=["tabla", "clave", "tipo_error", "detalle"])]
+    if errores:
+        clientes, articulos, pedidos_base, ventas_base, registro = inject_errors(
+            rng, clientes, articulos, pedidos_base, ventas_base)
+        escandallos, produccion, asig_clientes, registro_costes = inject_errors_costes(
+            rng_costes, escandallos, produccion, asig_clientes)
+        nc_base, rec_base, registro_calidad = inject_errors_calidad(rng_calidad, nc_base, rec_base)
+        registros += [registro, registro_costes, registro_calidad]
+        for mes in meses_nuevos:
+            pedidos_mes[mes], ventas_mes[mes], registro = inject_errors_mes(
+                rng_mes(seed, mes, 5), pedidos_mes[mes], ventas_mes[mes])
+            registros.append(registro)
+
+    def une(*partes):
+        return pd.concat([p for p in partes if len(p)], ignore_index=True)
+
+    return quita_anios_antiguos({
+        "dim_fecha": build_fecha(hasta), "dim_planta": PLANTAS,
+        "dim_centro_coste": CENTROS_COSTE, "dim_cuenta": build_cuentas(),
+        "dim_cliente": clientes, "dim_articulo": articulos,
+        "pedidos": une(pedidos_base, *pedidos_mes.values()),
+        "ventas": une(ventas_base, *ventas_mes.values()),
+        "asientos_contables": une(mayor, *mayor_n), "presupuesto": une(presupuesto, *presupuesto_n),
+        "escandallos": une(escandallos, escandallos_n), "produccion": une(produccion, *produccion_n),
+        "asignacion_clientes": asig_clientes, "asignacion_plantas": asig_plantas,
+        "dim_defecto": DEFECTOS, "no_conformidades": une(nc_base, nc_n),
+        "reclamaciones": une(rec_base, rec_n),
+        "errores_inyectados": pd.concat(registros, ignore_index=True),
+    }, hasta)
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default="output", help="carpeta de salida")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--hasta", help=f"último mes con datos, aaaa-mm (por defecto, {FIN_BASE})")
     ap.add_argument("--sin-errores", action="store_true",
                     help="genera datos limpios, sin errores inyectados")
     args = ap.parse_args()
 
-    rng = np.random.default_rng(args.seed)
     os.makedirs(args.out, exist_ok=True)
-
-    fecha = build_fecha()
-    cuentas = build_cuentas()
-    articulos = build_articulos(rng)
-    clientes, share = build_clientes(rng)
-    pedidos, ventas = build_pedidos_y_ventas(rng, clientes, share, articulos)
-    mayor, presupuesto = build_contabilidad(rng, ventas)
-
-    # Costes y seguridad usan su propio generador aleatorio: así las tablas
-    # anteriores salen idénticas a las de versiones previas del generador.
-    rng_costes = np.random.default_rng(args.seed + 1000)
-    escandallos = build_escandallos(rng_costes, articulos)
-    produccion = build_produccion(rng_costes, ventas, articulos)
-    asig_clientes, asig_plantas = build_asignaciones(clientes)
-
-    # Calidad, igual: generador propio para no alterar las tablas anteriores.
-    rng_calidad = np.random.default_rng(args.seed + 2000)
-    no_conformidades = build_no_conformidades(rng_calidad, produccion, ventas, pedidos, articulos)
-    reclamaciones = build_reclamaciones(rng_calidad, ventas, pedidos)
-
-    registro = pd.DataFrame(columns=["tabla", "clave", "tipo_error", "detalle"])
-    if not args.sin_errores:
-        clientes, articulos, pedidos, ventas, registro = inject_errors(
-            rng, clientes, articulos, pedidos, ventas)
-        escandallos, produccion, asig_clientes, registro_costes = inject_errors_costes(
-            rng_costes, escandallos, produccion, asig_clientes)
-        no_conformidades, reclamaciones, registro_calidad = inject_errors_calidad(
-            rng_calidad, no_conformidades, reclamaciones)
-        registro = pd.concat([registro, registro_costes, registro_calidad], ignore_index=True)
-
-    salidas = {
-        "dim_fecha": fecha, "dim_planta": PLANTAS,
-        "dim_centro_coste": CENTROS_COSTE, "dim_cuenta": cuentas,
-        "dim_cliente": clientes, "dim_articulo": articulos,
-        "pedidos": pedidos, "ventas": ventas,
-        "asientos_contables": mayor, "presupuesto": presupuesto,
-        "escandallos": escandallos, "produccion": produccion,
-        "asignacion_clientes": asig_clientes, "asignacion_plantas": asig_plantas,
-        "dim_defecto": DEFECTOS, "no_conformidades": no_conformidades,
-        "reclamaciones": reclamaciones,
-        "errores_inyectados": registro,
-    }
-    for nombre, df in salidas.items():
+    for nombre, df in genera(args.seed, args.hasta, not args.sin_errores).items():
         df.to_csv(os.path.join(args.out, f"{nombre}.csv"), index=False)
         print(f"{nombre:22s} {len(df):>8,d} filas")
 
