@@ -4,8 +4,6 @@ Del dato disperso al cuadro de mando de dirección: diagnóstico, plataforma de 
 
 ![Resumen ejecutivo del informe](docs/imagenes/resumen-ejecutivo.png)
 
-*Las imágenes de esta página son vistas previas del diseño, generadas con los datos del proyecto. No son capturas de Power BI Desktop.*
-
 > La empresa (Industrial Automotive Components, IAC), los datos y las cifras son **ficticios**. El proyecto recorre, de principio a fin, lo que haría uno real.
 
 ## El problema
