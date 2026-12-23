@@ -1,0 +1,9 @@
+planta,familia,unidades_producidas,unidades_rechazadas,tasa_rechazo,coste_chatarra,ahorro
+Calahorra,Travesaño,361131,7289,0.0202,81372.15,31851.18
+Calahorra,Refuerzo,695973,13567,0.0195,77520.1,30343.39
+Calahorra,Subconjunto soldado,198044,3859,0.0195,70539.15,27610.86
+Calahorra,Soporte,779427,15437,0.0198,67312.9,26348.02
+Logroño,Eje,167063,2090,0.0125,41493.5,0.0
+Logroño,Casquillo,956626,11307,0.0118,66709.5,0.0
+Logroño,Carcasa,152574,1753,0.0115,57294.67,0.0
+Logroño,Brida,473097,5860,0.0124,62040.41,0.0

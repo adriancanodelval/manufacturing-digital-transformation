@@ -51,7 +51,7 @@ jobs:
       - name: Enseñar el resultado
         run: |
           git add -A powerbi informes
-          git diff --cached --name-only --diff-filter=d -- informes | while read -r f; do
+          git diff --cached --name-only --diff-filter=d -- 'informes/*.md' | while read -r f; do
             cat "$f" >> "$GITHUB_STEP_SUMMARY"
           done
           git diff --cached --stat

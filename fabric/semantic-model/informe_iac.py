@@ -276,7 +276,7 @@ def _menu() -> dict:
     """Menú de páginas sobre la barra oscura; la página abierta va resaltada."""
     def estados(**por_estado):
         return [{**_props(**v), "selector": {"id": k}} for k, v in por_estado.items()]
-    fuente = {"fontFamily": "Segoe UI Semibold", "fontSize": 8.5, "leftMargin": 0, "rightMargin": 0}
+    fuente = {"fontFamily": "Segoe UI Semibold", "fontSize": 8.0, "leftMargin": 0, "rightMargin": 0}
     objetos = {
         "text": [_props(show=True), *estados(
             default={"fontColor": SUAVE_CLARO, **fuente}, hover={"fontColor": "#FFFFFF", **fuente},
@@ -343,7 +343,8 @@ def segmentadores(lista: list[tuple]) -> list[dict]:
 # Indicadores en euros o piezas: se abrevian (mil, mill.) con un decimal.
 ABREVIADAS = {"Ventas netas", "EBITDA real", "Entrada de pedidos", "Ingresos real", "EBITDA presupuesto",
               "Desviación EBITDA", "Unidades producidas", "Coste de no calidad",
-              "Importe previsto 6 meses", "Piezas previstas 6 meses", "Importe en cartera 6 meses"}
+              "Importe previsto 6 meses", "Piezas previstas 6 meses", "Importe en cartera 6 meses",
+              "Ahorro en materia prima", "Ahorro en rechazo", "Mejora en precios", "Mejora posible"}
 
 
 def _tarjeta(nombre, x, y, ancho, alto, medida, tam, color, z, abreviar=False) -> dict:
@@ -666,6 +667,37 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
               colores={"Variación prevista %": "Color Variación prevista %"}),
     ]
 
+    # Conclusiones: las causas de la desviación y las tres decisiones, con su efecto en euros
+    (xa, wa), (xb, wb) = _cols(1, 1)
+    conclusiones = [
+        *cabecera("Conclusiones", "Por qué no se llega al presupuesto y tres decisiones para corregirlo"),
+        *segmentadores([seg_anio]),
+        *banda([_kpi("Desviación EBITDA", "balanza", "real menos presupuesto",
+                     color="Color Desviación EBITDA % en banda"),
+                _kpi("Ahorro en materia prima", "euro", "volver al nivel del año anterior",
+                     titulo="1. Materia prima"),
+                _kpi("Ahorro en rechazo", "alerta", "igualar a la mejor planta", titulo="2. Rechazo"),
+                _kpi("Mejora en precios", "porcentaje", "24 % de margen mínimo", titulo="3. Precios"),
+                _kpi("Mejora posible", "objetivo", "suma de las tres decisiones")]),
+        cascada("causas", xa, y1, wa, h1, "Por qué se desvía el EBITDA",
+                "Miles de euros. Ingresos: por vender menos. Gastos: gastado de más para esas ventas",
+                col("dim_cuenta", "grupo", "Grupo"), "Efecto en EBITDA"),
+        columnas("materia_prima", xb, y1, wb, h1, "1. Materia prima por encima del estándar",
+                 "Miles de euros por mes", mes,
+                 {"Sobrecoste de materia prima": AZUL_IAC, "Sobrecoste de materia prima año anterior": NARANJA},
+                 unidades=MILES, nombres={"Sobrecoste de materia prima": "Este año",
+                                          "Sobrecoste de materia prima año anterior": "Año anterior"}),
+        tabla("rechazo", xa, y2, wa, h2, "2. Rechazo por planta y familia",
+              "Ahorro si cada planta rechazara lo mismo que la mejor", [ciudad, familia],
+              ["Tasa de rechazo %", med("Coste de chatarra", "Chatarra (€)"), med("Ahorro en rechazo", "Ahorro (€)")],
+              orden=_orden("Ahorro en rechazo"), barras_en=["Ahorro en rechazo"]),
+        tabla("precios", xb, y2, wb, h2, "3. Clientes con margen bajo",
+              "Subida de precio para llegar al 24 % de margen bruto", [cliente],
+              [med("Ventas con margen bajo", "Ventas (€)"), med("Subida de precio necesaria %", "Subida"),
+               med("Mejora en precios", "Mejora (€)")],
+              orden=_orden("Mejora en precios"), barras_en=["Mejora en precios"]),
+    ]
+
     # Finanzas
     (xa, wa), (xb, wb) = _cols(1, 1)
     (xc, wc), (xd, wd) = _cols(3, 2)
@@ -793,7 +825,8 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
               ["Coste real producción", med("Coste producción contabilidad", "Coste en contabilidad"),
                med("Diferencia coste producción - contabilidad", "Diferencia")]),
     ]
-    return [("resumen", "Resumen ejecutivo", resumen), ("comercial", "Comercial", comercial),
+    return [("resumen", "Resumen ejecutivo", resumen),
+            ("conclusiones", "Conclusiones", conclusiones), ("comercial", "Comercial", comercial),
             ("prevision", "Previsión de demanda", prevision),
             ("finanzas", "Finanzas", finanzas), ("costes", "Costes y producción", costes),
             ("no_calidad", "Calidad y reclamaciones", no_calidad),
