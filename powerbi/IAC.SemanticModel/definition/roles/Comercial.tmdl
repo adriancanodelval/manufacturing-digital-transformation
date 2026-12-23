@@ -3,9 +3,14 @@ role Comercial
 
 	tablePermission dim_cliente = dim_cliente[cliente_id] IN CALCULATETABLE ( VALUES ( seguridad_cliente[cliente_id] ), seguridad_cliente[usuario] = USERPRINCIPALNAME () )
 
+		columnPermission descuento_pct
+			metadataPermission: none
+
 	tablePermission seguridad_cliente = seguridad_cliente[usuario] = USERPRINCIPALNAME ()
 
 	tablePermission seguridad_planta = FALSE ()
+
+	tablePermission fact_ventas_costes = FALSE ()
 
 	tablePermission fact_contabilidad = FALSE ()
 
@@ -16,5 +21,20 @@ role Comercial
 	tablePermission fact_no_conformidades = FALSE ()
 
 	tablePermission fact_reclamaciones = FALSE ()
+
+	tablePermission dim_articulo
+
+		columnPermission coste_estandar
+			metadataPermission: none
+
+	tablePermission fact_ventas
+
+		columnPermission descuento_pct
+			metadataPermission: none
+
+	tablePermission fact_pedidos
+
+		columnPermission descuento_pct
+			metadataPermission: none
 
 	annotation PBI_Id = 36cde6b1f3315622b70259056b22da87

@@ -9,6 +9,8 @@ role Planta
 
 	tablePermission fact_ventas = FALSE ()
 
+	tablePermission fact_ventas_costes = FALSE ()
+
 	tablePermission fact_pedidos = FALSE ()
 
 	tablePermission fact_contabilidad = FALSE ()
@@ -21,6 +23,11 @@ role Planta
 			metadataPermission: none
 
 		columnPermission descuento_pct
+			metadataPermission: none
+
+	tablePermission dim_articulo
+
+		columnPermission coste_estandar
 			metadataPermission: none
 
 	annotation PBI_Id = 34f2a66cdccf5b399f5eee667b59538b

@@ -79,36 +79,13 @@ table fact_ventas
 		summarizeBy: none
 		sourceColumn: importe_neto
 
-	column coste_estandar
-		dataType: double
-		formatString: #,0.00
-		isHidden
-		lineageTag: 9d500b19-afeb-56cf-9eb0-c0428b8310ee
-		summarizeBy: none
-		sourceColumn: coste_estandar
-
-	column margen_bruto
-		dataType: double
-		formatString: #,0.00
-		isHidden
-		lineageTag: c4b32304-7c38-5843-9d1e-01808a18ee41
-		summarizeBy: none
-		sourceColumn: margen_bruto
-
-	column coste_variable
-		dataType: double
-		formatString: #,0.00
-		isHidden
-		lineageTag: 2b5176c3-6cef-57cf-9a23-a05c8b3f3967
-		summarizeBy: none
-		sourceColumn: coste_variable
-
 	partition fact_ventas = m
 		mode: import
 		source =
 				let
 				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "fact_ventas.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
 				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
-				    Tipos = Table.TransformColumnTypes(Encabezados, {{"factura_id", type text}, {"linea", Int64.Type}, {"fecha_factura", type date}, {"cliente_sk", type text}, {"articulo_sk", type text}, {"planta_id", type text}, {"tipo_doc", type text}, {"cantidad", Int64.Type}, {"precio_unitario", type number}, {"descuento_pct", type number}, {"importe_neto", type number}, {"coste_estandar", type number}, {"margen_bruto", type number}, {"coste_variable", type number}}, "en-US")
+				    Columnas = Table.SelectColumns(Encabezados, {"factura_id", "linea", "fecha_factura", "cliente_sk", "articulo_sk", "planta_id", "tipo_doc", "cantidad", "precio_unitario", "descuento_pct", "importe_neto"}),
+				    Tipos = Table.TransformColumnTypes(Columnas, {{"factura_id", type text}, {"linea", Int64.Type}, {"fecha_factura", type date}, {"cliente_sk", type text}, {"articulo_sk", type text}, {"planta_id", type text}, {"tipo_doc", type text}, {"cantidad", Int64.Type}, {"precio_unitario", type number}, {"descuento_pct", type number}, {"importe_neto", type number}}, "en-US")
 				in
 				    Tipos

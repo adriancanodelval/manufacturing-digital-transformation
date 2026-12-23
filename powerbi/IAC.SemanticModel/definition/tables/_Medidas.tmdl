@@ -8,13 +8,13 @@ table _Medidas
 		lineageTag: cb4e14ce-6865-50f6-b438-479b986a471e
 
 	measure 'Coste estándar' =
-			SUM ( fact_ventas[coste_estandar] )
+			SUM ( fact_ventas_costes[coste_estandar] )
 		formatString: #,0
 		displayFolder: Ventas
 		lineageTag: 5ceb5ffa-d64c-585b-ba55-246993976230
 
 	measure 'Margen bruto' =
-			[Ventas netas] - [Coste estándar]
+			IF ( NOT ISEMPTY ( ALL ( fact_ventas_costes ) ), [Ventas netas] - [Coste estándar] )
 		formatString: #,0
 		displayFolder: Ventas
 		lineageTag: 3f35353c-6b80-5a47-affe-780b89212438
@@ -216,13 +216,13 @@ table _Medidas
 		lineageTag: 523060a3-d4ca-5d07-8ea2-ae57b1381d94
 
 	measure 'Coste variable' =
-			SUM ( fact_ventas[coste_variable] )
+			SUM ( fact_ventas_costes[coste_variable] )
 		formatString: #,0
 		displayFolder: Ventas
 		lineageTag: 522947c4-a4d6-5b48-acb3-55cc84102530
 
 	measure 'Margen de contribución' =
-			[Ventas netas] - [Coste variable]
+			IF ( NOT ISEMPTY ( ALL ( fact_ventas_costes ) ), [Ventas netas] - [Coste variable] )
 		formatString: #,0
 		displayFolder: Ventas
 		lineageTag: 0e358a97-7f1f-55aa-a17c-e8413522f591
