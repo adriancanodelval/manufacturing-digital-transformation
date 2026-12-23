@@ -206,6 +206,18 @@ VE_COSTES = "NOT ISEMPTY ( ALL ( fact_ventas_costes ) )"
 MISMOS_MESES = ("SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), "
                 "dim_fecha[es_cerrado] = 1 ) )")
 
+# Margen bruto por debajo del cual se revisan los precios de un cliente (página Conclusiones).
+MARGEN_MINIMO = 0.24
+
+
+def clientes_margen_bajo(expresion: str) -> str:
+    """Suma la expresión solo en los clientes que no llegan al margen mínimo."""
+    return (f"IF (\n\t\t\t\t{VE_COSTES},\n\t\t\t\tSUMX (\n"
+            "\t\t\t\t\tFILTER (\n\t\t\t\t\t\tVALUES ( dim_cliente[cliente_id] ),\n"
+            f"\t\t\t\t\t\t[Ventas netas] > 0 && [Margen bruto %] < {MARGEN_MINIMO}\n\t\t\t\t\t),\n"
+            f"\t\t\t\t\t{expresion}\n\t\t\t\t)\n\t\t\t)")
+
+
 # (nombre, DAX, formato, carpeta)
 MEDIDAS = [
     ("Ventas netas", "SUM ( fact_ventas[importe_neto] )", "#,0", "Ventas"),
@@ -417,6 +429,56 @@ def medidas_comparativas() -> list[tuple[str, str, str, str]]:
 
 
 MEDIDAS += medidas_comparativas()
+
+# Conclusiones: por qué el EBITDA se aparta del presupuesto y cuánto vale cada decisión.
+MEDIDAS += [
+    # Presupuesto ajustado a las ventas reales. En Ingresos queda lo que se pierde por
+    # vender menos; en cada grupo de gastos, lo gastado de más para esas ventas.
+    # La suma es la desviación del EBITDA.
+    ("Efecto en EBITDA",
+     "VAR actividad =\n"
+     "\t\t\t\tCALCULATE ( DIVIDE ( [Ingresos real], [Ingresos presupuesto] ), REMOVEFILTERS ( dim_cuenta ) )\n"
+     "\t\t\tVAR ebitda_previsto = CALCULATE ( [EBITDA presupuesto], REMOVEFILTERS ( dim_cuenta ) )\n"
+     "\t\t\tRETURN\n\t\t\t\tSUMX (\n\t\t\t\t\tVALUES ( dim_cuenta[grupo] ),\n\t\t\t\t\tSWITCH (\n"
+     "\t\t\t\t\t\tdim_cuenta[grupo],\n"
+     '\t\t\t\t\t\t"Ingresos", ( actividad - 1 ) * ebitda_previsto,\n'
+     + "".join(f'\t\t\t\t\t\t"{g}",\n'
+               "\t\t\t\t\t\t\tactividad * CALCULATE ( SUM ( fact_presupuesto[importe_presupuesto] ) )\n"
+               "\t\t\t\t\t\t\t\t+ CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) )"
+               + ("\n" if g == "Otros gastos" else ",\n")
+               for g in ("Aprovisionamientos", "Personal", "Otros gastos"))
+     + "\t\t\t\t\t)\n\t\t\t\t)", "#,0", "Conclusiones"),
+    ("Coste estándar materia prima", "SUM ( fact_produccion[estandar_materia_prima] )", "#,0", "Costes"),
+    ("Sobrecoste de materia prima",
+     "[Coste real materia prima] - [Coste estándar materia prima]", "#,0", "Conclusiones"),
+    ("Sobrecoste de materia prima %",
+     "DIVIDE ( [Sobrecoste de materia prima], [Coste estándar materia prima] )", "0.0%", "Conclusiones"),
+    ("Sobrecoste de materia prima año anterior",
+     f"CALCULATE ( [Sobrecoste de materia prima], {MISMOS_MESES} )", "#,0", "Conclusiones"),
+    # Decisión 1: que la materia prima se desvíe solo lo que se desvió el año anterior.
+    ("Ahorro en materia prima",
+     f"VAR anterior = CALCULATE ( [Sobrecoste de materia prima %], {MISMOS_MESES} )\n"
+     f"\t\t\tRETURN IF (\n\t\t\t\t{HAY_ANIO_ANTERIOR} && NOT ISBLANK ( anterior ),\n"
+     "\t\t\t\tMAX ( 0, ( [Sobrecoste de materia prima %] - anterior ) * [Coste estándar materia prima] )\n\t\t\t)",
+     "#,0", "Conclusiones"),
+    # Decisión 2: que todas las plantas rechacen lo mismo que la mejor. La tasa se
+    # compara por planta completa, porque cada una fabrica familias distintas.
+    ("Ahorro en rechazo",
+     "VAR mejor =\n\t\t\t\tMINX ( ALL ( dim_planta ), CALCULATE ( [Tasa de rechazo %], REMOVEFILTERS ( dim_articulo ) ) )\n"
+     "\t\t\tRETURN\n\t\t\t\tSUMX (\n\t\t\t\t\tVALUES ( dim_planta[planta_id] ),\n"
+     "\t\t\t\t\tVAR propia = CALCULATE ( [Tasa de rechazo %], REMOVEFILTERS ( dim_articulo ) )\n"
+     "\t\t\t\t\tRETURN [Coste de chatarra] * ( 1 - DIVIDE ( mejor, propia ) )\n\t\t\t\t)",
+     "#,0", "Conclusiones"),
+    # Decisión 3: subir precios a los clientes que no llegan al margen mínimo.
+    ("Ventas con margen bajo", clientes_margen_bajo("[Ventas netas]"), "#,0", "Conclusiones"),
+    ("Mejora en precios",
+     clientes_margen_bajo(f"DIVIDE ( [Coste estándar], 1 - {MARGEN_MINIMO} ) - [Ventas netas]"),
+     "#,0", "Conclusiones"),
+    ("Subida de precio necesaria %", "DIVIDE ( [Mejora en precios], [Ventas con margen bajo] )",
+     "0.0%", "Conclusiones"),
+    ("Mejora posible", "[Ahorro en materia prima] + [Ahorro en rechazo] + [Mejora en precios]",
+     "#,0", "Conclusiones"),
+]
 
 
 def medidas_formato() -> list[tuple[str, str, str, str]]:

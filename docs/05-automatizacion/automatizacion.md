@@ -5,7 +5,7 @@ Dos tareas se ejecutan solas con GitHub Actions. Están en `.github/workflows/`.
 | Tarea | Cuándo | Qué hace |
 |---|---|---|
 | [Pruebas](../../.github/workflows/pruebas.yml) | En cada pull request que toca datos, código o informe | Lanza las 107 comprobaciones de la plataforma de datos |
-| [Cierre mensual](../../.github/workflows/cierre-mensual.yml) | El día 1 de cada mes, sobre las 6:17 (7:17 en verano) | Añade el mes terminado y publica el resumen y los avisos |
+| [Cierre mensual](../../.github/workflows/cierre-mensual.yml) | El día 1 de cada mes, sobre las 6:17 (7:17 en verano) | Añade el mes terminado y publica el resumen y los avisos. Cada trimestre, también las conclusiones |
 
 ## Cierre mensual
 
@@ -16,7 +16,7 @@ flowchart LR
     C --> D{¿Cuadra?}
     D -- No --> E[Se para.<br/>No publica nada]
     D -- Sí --> F[Actualiza los datos<br/>en main y develop]
-    F --> G[Resumen del mes]
+    F --> G[Resumen del mes.<br/>Cada trimestre, conclusiones]
     G --> H{¿Algún límite<br/>superado?}
     H -- Sí --> I[Guarda la incidencia<br/>y avisa en GitHub]
 ```
@@ -30,6 +30,15 @@ El código está en [`fabric/cierre/`](../../fabric/cierre/). Los resultados, en
 - Los meses ya publicados **no cambian**. Solo se actualizan los casos de calidad que se cierran después.
 - Con el año a medias, el informe compara con los mismos meses del año anterior.
 - El informe se abre en el año nuevo a partir de marzo. Antes, en el anterior.
+
+### Conclusiones de cada trimestre
+
+Al cerrar marzo, junio, septiembre y diciembre se crea una carpeta con el nombre del mes, por ejemplo [`2026-12-diciembre`](../../informes/conclusiones/2026-12-diciembre/conclusiones.md):
+
+- `conclusiones.md`: por qué el EBITDA se separa del presupuesto y tres decisiones con su efecto en euros. Las cifras son del año hasta ese mes.
+- `pruebas/`: las tablas y los gráficos de donde sale cada cifra, con los datos que había entonces.
+
+Antes de escribirlas se comprueba que las causas suman la desviación, que las ventas coinciden con la contabilidad y que la chatarra coincide con el rechazo. El [índice](../../informes/conclusiones/README.md) enseña la evolución entre trimestres. Se conservan los mismos años que los datos. La página *Conclusiones* del informe sí se actualiza cada mes.
 
 ### Qué se comprueba antes de publicar
 
@@ -56,7 +65,7 @@ Los datos son sintéticos: uno de cada cuatro meses nuevos, aproximadamente, tra
 
 En GitHub: pestaña **Actions → Cierre mensual → Run workflow**.
 
-- **Con un mes**, por ejemplo `2027-01`: es un ensayo. Enseña el resumen y las incidencias, y no guarda nada.
+- **Con un mes**, por ejemplo `2027-01`: es un ensayo. Enseña el resumen, las conclusiones (si cierra un trimestre) y las incidencias, y no guarda nada.
 - **Sin mes**: hace el cierre real del último mes terminado.
 
 En local:

@@ -9,7 +9,8 @@ Pasos:
 2. Los pasa por bronze, silver y gold.
 3. Comprueba que cuadran. Si algo falla, se para y no toca lo publicado.
 4. Sustituye los CSV de `powerbi/datos` y regenera el proyecto de Power BI.
-5. Escribe el resumen del mes y, si hay avisos, las incidencias.
+5. Escribe el resumen del mes y, si hay avisos, las incidencias. Al cerrar un trimestre,
+   también las conclusiones con sus pruebas.
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ from generar_proyecto import exportar_gold  # noqa: E402
 from generate import FIN_BASE, genera, primer_anio  # noqa: E402
 
 from fabric.bronze import bronze_ingesta  # noqa: E402
-from fabric.cierre import informe_mensual  # noqa: E402
+from fabric.cierre import conclusiones, informe_mensual  # noqa: E402
 from fabric.common.config import Config  # noqa: E402
 from fabric.gold import gold_build  # noqa: E402
 from fabric.local.run_local import LOTE1, LOTE2, crear_lote_con_cambios, crear_spark  # noqa: E402
@@ -151,6 +152,8 @@ def main() -> int:
         subprocess.run([sys.executable, str(RAIZ / "fabric/semantic-model/generar_proyecto.py"),
                         "--salida", str(args.salida / "powerbi"), "--ruta-datos", RUTA_DATOS], check=True)
         avisos = informe_mensual.escribe(publicados, args.salida / "informes", mes, cuarentena)
+        if conclusiones.toca(mes):
+            conclusiones.escribe(publicados, args.salida / "informes", mes, primer_anio(mes))
     finally:
         shutil.rmtree(trabajo, ignore_errors=True)
     print(f"Cierre de {mes} terminado con {len(avisos)} avisos.")

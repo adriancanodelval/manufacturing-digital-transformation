@@ -904,6 +904,120 @@ table _Medidas
 		displayFolder: Formato
 		lineageTag: 18047e2d-562a-5d86-a5d2-e1b843a184a4
 
+	measure 'Efecto en EBITDA' =
+			VAR actividad =
+				CALCULATE ( DIVIDE ( [Ingresos real], [Ingresos presupuesto] ), REMOVEFILTERS ( dim_cuenta ) )
+			VAR ebitda_previsto = CALCULATE ( [EBITDA presupuesto], REMOVEFILTERS ( dim_cuenta ) )
+			RETURN
+				SUMX (
+					VALUES ( dim_cuenta[grupo] ),
+					SWITCH (
+						dim_cuenta[grupo],
+						"Ingresos", ( actividad - 1 ) * ebitda_previsto,
+						"Aprovisionamientos",
+							actividad * CALCULATE ( SUM ( fact_presupuesto[importe_presupuesto] ) )
+								+ CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) ),
+						"Personal",
+							actividad * CALCULATE ( SUM ( fact_presupuesto[importe_presupuesto] ) )
+								+ CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) ),
+						"Otros gastos",
+							actividad * CALCULATE ( SUM ( fact_presupuesto[importe_presupuesto] ) )
+								+ CALCULATE ( SUM ( fact_contabilidad[importe_resultado] ) )
+					)
+				)
+		formatString: #,0
+		displayFolder: Conclusiones
+		lineageTag: dd83c30b-c489-5fa3-a0b4-506476b67ad2
+
+	measure 'Coste estándar materia prima' =
+			SUM ( fact_produccion[estandar_materia_prima] )
+		formatString: #,0
+		displayFolder: Costes
+		lineageTag: 2efccb16-b88c-5029-8691-4e208c6cc950
+
+	measure 'Sobrecoste de materia prima' =
+			[Coste real materia prima] - [Coste estándar materia prima]
+		formatString: #,0
+		displayFolder: Conclusiones
+		lineageTag: 812f8e6f-41e6-5344-9d34-2dd132707d06
+
+	measure 'Sobrecoste de materia prima %' =
+			DIVIDE ( [Sobrecoste de materia prima], [Coste estándar materia prima] )
+		formatString: 0.0%
+		displayFolder: Conclusiones
+		lineageTag: 6feca06d-c218-55be-89a8-ef50f1783eba
+
+	measure 'Sobrecoste de materia prima año anterior' =
+			CALCULATE ( [Sobrecoste de materia prima], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
+		formatString: #,0
+		displayFolder: Conclusiones
+		lineageTag: 10e73779-1ceb-5cb8-87ff-7af47b47b7f9
+
+	measure 'Ahorro en materia prima' =
+			VAR anterior = CALCULATE ( [Sobrecoste de materia prima %], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
+			RETURN IF (
+				HASONEVALUE ( dim_fecha[anio] ) && NOT ISBLANK ( [Ventas netas año anterior] ) && NOT ISBLANK ( anterior ),
+				MAX ( 0, ( [Sobrecoste de materia prima %] - anterior ) * [Coste estándar materia prima] )
+			)
+		formatString: #,0
+		displayFolder: Conclusiones
+		lineageTag: cb262e65-ea9e-52fb-9088-a15ad75e40a0
+
+	measure 'Ahorro en rechazo' =
+			VAR mejor =
+				MINX ( ALL ( dim_planta ), CALCULATE ( [Tasa de rechazo %], REMOVEFILTERS ( dim_articulo ) ) )
+			RETURN
+				SUMX (
+					VALUES ( dim_planta[planta_id] ),
+					VAR propia = CALCULATE ( [Tasa de rechazo %], REMOVEFILTERS ( dim_articulo ) )
+					RETURN [Coste de chatarra] * ( 1 - DIVIDE ( mejor, propia ) )
+				)
+		formatString: #,0
+		displayFolder: Conclusiones
+		lineageTag: af112775-dde2-5cf3-acfa-913230d73272
+
+	measure 'Ventas con margen bajo' =
+			IF (
+				NOT ISEMPTY ( ALL ( fact_ventas_costes ) ),
+				SUMX (
+					FILTER (
+						VALUES ( dim_cliente[cliente_id] ),
+						[Ventas netas] > 0 && [Margen bruto %] < 0.24
+					),
+					[Ventas netas]
+				)
+			)
+		formatString: #,0
+		displayFolder: Conclusiones
+		lineageTag: 4c08f492-23b7-51dc-8fa7-7d8221ff455a
+
+	measure 'Mejora en precios' =
+			IF (
+				NOT ISEMPTY ( ALL ( fact_ventas_costes ) ),
+				SUMX (
+					FILTER (
+						VALUES ( dim_cliente[cliente_id] ),
+						[Ventas netas] > 0 && [Margen bruto %] < 0.24
+					),
+					DIVIDE ( [Coste estándar], 1 - 0.24 ) - [Ventas netas]
+				)
+			)
+		formatString: #,0
+		displayFolder: Conclusiones
+		lineageTag: 49b92b48-79b2-52b9-9d19-8e8eedff1030
+
+	measure 'Subida de precio necesaria %' =
+			DIVIDE ( [Mejora en precios], [Ventas con margen bajo] )
+		formatString: 0.0%
+		displayFolder: Conclusiones
+		lineageTag: 8d68960b-57a4-56ce-b331-83efb666737f
+
+	measure 'Mejora posible' =
+			[Ahorro en materia prima] + [Ahorro en rechazo] + [Mejora en precios]
+		formatString: #,0
+		displayFolder: Conclusiones
+		lineageTag: c76425ea-f4e8-5298-95ac-d9cef5db9db7
+
 	measure 'Color Desviación EBITDA' =
 			VAR v = [Desviación EBITDA]
 			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#13293D", v > 0, "#22A06B", "#D64545" )

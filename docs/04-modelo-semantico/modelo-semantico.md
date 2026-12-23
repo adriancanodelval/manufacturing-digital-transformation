@@ -337,6 +337,23 @@ DIVIDE (
 - `Sesgo de previsión %` positivo significa que se previó de más; `Real frente a lo previsto %` positivo, que el cliente pidió más de lo previsto.
 - La página no lleva filtro de año, porque cruza de un año a otro. Su eje usa `dim_fecha[mes_anio]`.
 
+### Conclusiones (carpeta *Conclusiones*)
+
+Explican la desviación del EBITDA y cuánto vale cada decisión. Las mismas cuentas, en Python, escriben las [conclusiones de cada trimestre](../../informes/conclusiones/README.md).
+
+| Medida | Cálculo |
+|---|---|
+| `Efecto en EBITDA` | Reparte la desviación entre los grupos de cuentas con el presupuesto ajustado a las ventas reales. *Ingresos*: lo que se pierde por vender menos. Gastos: lo gastado de más para esas ventas |
+| `Ahorro en materia prima` | Lo que se ahorraría si la materia prima se desviara del estándar lo mismo que en los mismos meses del año anterior |
+| `Ahorro en rechazo` | Chatarra que se evitaría si todas las plantas tuvieran la tasa de rechazo de la mejor |
+| `Mejora en precios` | Subida que necesitan los clientes que no llegan al 24 % de margen bruto |
+| `Mejora posible` | Suma de las tres |
+
+- La suma de `Efecto en EBITDA` es siempre `Desviación EBITDA`.
+- La cascada de *Finanzas* compara cada partida con su presupuesto original. La de *Conclusiones*, con el presupuesto ajustado, y por eso sus cifras son otras.
+- El margen mínimo se cambia en `MARGEN_MINIMO`, en `generar_proyecto.py`. Es una propuesta.
+- Los importes son estimaciones: suponen que el objetivo se cumple entero y que los clientes compran lo mismo.
+
 ### Calidad del dato (carpeta *Calidad del dato*)
 
 ```dax
