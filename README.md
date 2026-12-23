@@ -1,49 +1,74 @@
-# Manufacturing Digital Transformation
+# Transformación digital de una empresa industrial
 
-Proyecto de transformación digital y plataforma de datos para una empresa industrial ficticia de unos 60 M€ de facturación, fabricante de componentes metálicos para automoción.
+Del dato disperso al cuadro de mando de dirección: diagnóstico, plataforma de datos, gobierno e informe de Power BI para un fabricante de componentes de automoción con dos plantas y unos 60 M€ de ventas.
 
-> Todo el contenido es ficticio. La empresa, los datos y las cifras son sintéticos y sirven para practicar un proyecto real de principio a fin.
+![Resumen ejecutivo del informe](docs/imagenes/resumen-ejecutivo.png)
 
-## Objetivo
+*Las imágenes de esta página son vistas previas del diseño, generadas con los datos del proyecto. No son capturas de Power BI Desktop.*
 
-Construir, paso a paso y con criterio de consultoría, lo que haría un proyecto real:
+> La empresa (Industrial Automotive Components, IAC), los datos y las cifras son **ficticios**. El proyecto recorre, de principio a fin, lo que haría uno real.
 
-1. Entender la empresa y diagnosticar su madurez digital y de datos.
-2. Definir estrategia, casos de uso y hoja de ruta con retorno esperado.
-3. Diseñar una plataforma de datos en Microsoft Fabric con arquitectura medallion (bronze, silver, gold).
-4. Construir modelos semánticos y cuadros de mando en Power BI para dirección, operaciones, comercial, finanzas y RRHH.
-5. Establecer gobierno del dato: calidad, catálogo, seguridad y responsables.
+## El problema
 
-## Estructura
+IAC tiene los datos repartidos entre el ERP, el CRM, la producción, la calidad y hojas de Excel. Cada área maneja sus propias cifras, y nadie responde de que el dato sea correcto.
 
-| Carpeta | Contenido |
+## La solución
+
+```mermaid
+flowchart LR
+    A[ERP, CRM, producción,<br/>calidad y presupuesto] --> B[Bronze<br/>dato original]
+    B --> C[Silver<br/>dato limpio y validado]
+    C --> D[Gold<br/>modelo en estrella]
+    D --> E[Modelo semántico<br/>indicadores y permisos]
+    E --> F[Informe de Power BI<br/>7 páginas]
+    C -.-> G[Cuarentena<br/>filas con error y motivo]
+```
+
+| Pieza | Qué hace |
 |---|---|
-| `docs/00-empresa/` | Ficha de la empresa, procesos y sistemas actuales |
-| `docs/01-estrategia/` | Diagnóstico, casos de uso, hoja de ruta y business case |
-| `docs/02-arquitectura/` | Arquitectura Fabric, medallion, gobierno y seguridad |
-| `docs/03-gobierno/` | Gobierno del dato, glosario de KPIs y seguridad y accesos |
-| `docs/04-modelo-semantico/` | Modelo semántico y dashboard de Power BI |
-| `data/synthetic/` | Generador Python de datos sintéticos |
-| `fabric/bronze` `silver` `gold` | Código PySpark y SQL por capa |
-| `fabric/semantic-model/` | Generador del proyecto de Power BI (modelo e informe) |
-| `powerbi/` | Proyecto de Power BI (PBIP) y CSV de la capa gold |
+| **Estrategia** | Diagnóstico de madurez, casos de uso, hoja de ruta y retorno esperado |
+| **Plataforma de datos** | Tres capas en PySpark y SQL, diseñadas para Microsoft Fabric, con historial de clientes y artículos |
+| **Calidad del dato** | 77 reglas en cada carga. Lo que no se puede usar se aparta con su motivo |
+| **Modelo semántico** | Una sola definición por indicador, la misma en todas las páginas |
+| **Permisos** | Cada comercial ve sus clientes, sin costes ni márgenes. Cada jefe de planta, su planta |
+| **Informe** | Dirección, comercial, finanzas, costes, calidad y control |
+
+## Qué cuenta el informe
+
+- **Se vende más, pero menos de lo previsto.** Las ventas de 2026 crecen un 4,9 %, hasta 61,0 M€, y quedan 1,9 M€ por debajo del presupuesto.
+- **El ahorro no lo compensa.** Los gastos operativos quedan 1,2 M€ por debajo de lo previsto, así que el EBITDA se queda en 5,9 M€, un 9,5 % menos de lo presupuestado.
+- **Las cifras cuadran.** Las ventas coinciden con la contabilidad en los 36 meses, y el coste de producción también.
+
+| Finanzas | Costes y producción |
+|---|---|
+| ![Finanzas](docs/imagenes/finanzas.png) | ![Costes y producción](docs/imagenes/costes-y-produccion.png) |
+| **Comercial** | **Calidad y reclamaciones** |
+| ![Comercial](docs/imagenes/comercial.png) | ![Calidad y reclamaciones](docs/imagenes/calidad-y-reclamaciones.png) |
+| **Calidad del dato** | **Control del modelo** |
+| ![Calidad del dato](docs/imagenes/calidad-del-dato.png) | ![Control del modelo](docs/imagenes/control-del-modelo.png) |
+
+## Tecnología
+
+Power BI (PBIP, TMDL y DAX) · PySpark · SQL · Python · Microsoft Fabric (diseño) · Git
+
+## Cómo verlo
+
+- **El informe:** descarga el repositorio y abre `powerbi/IAC.pbip` con Power BI Desktop. Los pasos están en [powerbi/LEEME.md](powerbi/LEEME.md).
+- **La plataforma de datos:** se ejecuta en local con Spark, con 101 comprobaciones. Los pasos están en [fabric/README.md](fabric/README.md).
+
+## Documentación
+
+| Tema | Documentos |
+|---|---|
+| Empresa | [Ficha de IAC](docs/00-empresa/ficha-empresa.md) |
+| Estrategia | [Diagnóstico de madurez](docs/01-estrategia/diagnostico-madurez.md) · [Hoja de ruta y retorno](docs/01-estrategia/hoja-de-ruta.md) |
+| Arquitectura | [Arquitectura en Fabric](docs/02-arquitectura/arquitectura-fabric.md) |
+| Gobierno | [Gobierno del dato](docs/03-gobierno/gobierno-del-dato.md) · [Glosario de KPIs](docs/03-gobierno/glosario-kpis.md) · [Seguridad y accesos](docs/03-gobierno/seguridad-y-accesos.md) |
+| Informe | [Modelo semántico](docs/04-modelo-semantico/modelo-semantico.md) · [Diseño del dashboard](docs/04-modelo-semantico/dashboard.md) |
+| Datos | [Generador de datos sintéticos](data/synthetic/README.md) |
 
 ## Estado
 
-Rama `develop` con:
-
-- Estrategia: diagnóstico de madurez, hoja de ruta y business case.
-- Arquitectura en Fabric y gobierno del dato (modelo operativo, glosario de KPIs, seguridad).
-- Datos sintéticos de IAC con errores realistas, incluidos escandallos, producción, no conformidades, reclamaciones y tablas de seguridad.
-- Capas bronze, silver y gold de ventas, clientes, pedidos, contabilidad, presupuesto, producción, costes y calidad, con historial SCD2 y pruebas locales en Spark.
-- Modelo semántico `sm_iac_ventas_finanzas` con medidas de ventas, finanzas, coste por pieza, margen de contribución, PPM de cliente, coste de no calidad y comparación con el año anterior, y seguridad por filas y por columnas (roles Comercial y Planta).
-- Dashboard de Power BI de siete páginas: resumen ejecutivo, comercial, finanzas, costes y producción, calidad y reclamaciones, calidad del dato y control del modelo. El diseño actual está pendiente de revisar en Power BI Desktop en cinco de las siete.
-- Las fases 1 y 2 de la hoja de ruta quedan cubiertas con datos sintéticos. De la fase 3 está hecha la parte de calidad; falta la previsión de demanda.
-
-Fabric real queda en pausa: el proyecto se prueba en local.
-
-## Forma de trabajo
-
-- Una rama por tarea y pull request hacia `develop`.
-- Commits pequeños con mensaje claro.
-- Cada decisión importante queda documentada en `docs/`.
+- **Hecho:** estrategia, plataforma de datos, modelo, informe y parte de calidad, todo con datos sintéticos y probado en local.
+- **En curso:** previsión de demanda.
+- **Pendiente:** indicadores de compras, eficiencia de máquinas (OEE), recursos humanos y despliegue en Microsoft Fabric, que está diseñado pero no puesto en marcha.
