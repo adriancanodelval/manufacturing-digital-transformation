@@ -34,14 +34,18 @@ Este modelo cubre cuatro dominios que se cruzan en una sola vista:
 ```mermaid
 erDiagram
     dim_fecha ||--o{ fact_ventas : fecha_factura
+    dim_fecha ||--o{ fact_ventas_costes : fecha_factura
     dim_fecha ||--o{ fact_pedidos : fecha_pedido
     dim_fecha ||--o{ fact_contabilidad : periodo
     dim_fecha ||--o{ fact_presupuesto : periodo
     dim_cliente ||--o{ fact_ventas : cliente_sk
+    dim_cliente ||--o{ fact_ventas_costes : cliente_sk
     dim_cliente ||--o{ fact_pedidos : cliente_sk
     dim_articulo ||--o{ fact_ventas : articulo_sk
+    dim_articulo ||--o{ fact_ventas_costes : articulo_sk
     dim_articulo ||--o{ fact_pedidos : articulo_sk
     dim_planta ||--o{ fact_ventas : planta_id
+    dim_planta ||--o{ fact_ventas_costes : planta_id
     dim_planta ||--o{ fact_pedidos : planta_id
     dim_planta ||--o{ fact_contabilidad : planta_id
     dim_cuenta ||--o{ fact_contabilidad : cuenta
@@ -69,6 +73,7 @@ erDiagram
 | `fact_ventas` | `dim_cliente` | `cliente_sk` | Activa |
 | `fact_ventas` | `dim_articulo` | `articulo_sk` | Activa |
 | `fact_ventas` | `dim_planta` | `planta_id` | Activa |
+| `fact_ventas_costes` | Las mismas cuatro dimensiones | Las mismas que `fact_ventas` | Activas |
 | `fact_pedidos` | `dim_fecha` | `fecha_pedido` → `fecha` | Activa |
 | `fact_pedidos` | `dim_fecha` | `fecha_entrega_solicitada` → `fecha` | Inactiva |
 | `fact_pedidos` | `dim_cliente` | `cliente_sk` | Activa |
@@ -90,7 +95,9 @@ erDiagram
 
 Reglas: todas las relaciones son de **uno a muchos** con filtro en **un solo sentido** (de la dimensión al hecho). `dim_fecha` se marca como **tabla de fechas** por la columna `fecha`.
 
-`fact_calidad_dato` (resultado de las reglas de calidad de silver: lote, tabla, regla, acción, filas revisadas y afectadas) **no tiene relaciones**. Es una tabla independiente para la página *Calidad del dato*. Tampoco las tienen `seguridad_cliente` y `seguridad_planta`: están ocultas y solo las leen los roles. El modelo tiene **17 tablas** más la de medidas.
+`fact_calidad_dato` (resultado de las reglas de calidad de silver: lote, tabla, regla, acción, filas revisadas y afectadas) **no tiene relaciones**. Es una tabla independiente para la página *Calidad del dato*. Tampoco las tienen `seguridad_cliente` y `seguridad_planta`: están ocultas y solo las leen los roles. El modelo tiene **18 tablas** más la de medidas.
+
+`fact_ventas_costes` no existe en gold: sale del mismo `fact_ventas.csv` y lleva las columnas `coste_estandar`, `margen_bruto` y `coste_variable` de cada línea. Está aparte para poder ocultarla entera a los roles que no ven costes (ver [seguridad](#5-seguridad)). El margen se puede cortar por fecha, cliente, artículo y planta, pero no por número de factura ni por tipo de documento.
 
 `dim_cuenta[grupo]` se ordena por `orden_grupo`, para que la cuenta de resultados salga en su orden: ingresos, aprovisionamientos, personal, otros gastos, amortización y financieros.
 
@@ -112,9 +119,10 @@ Están agrupadas en carpetas de visualización. Las medidas viven en una tabla v
 ```dax
 Ventas netas = SUM ( fact_ventas[importe_neto] )
 
-Coste estándar = SUM ( fact_ventas[coste_estandar] )
+Coste estándar = SUM ( fact_ventas_costes[coste_estandar] )
 
-Margen bruto = [Ventas netas] - [Coste estándar]
+Margen bruto =
+IF ( NOT ISEMPTY ( ALL ( fact_ventas_costes ) ), [Ventas netas] - [Coste estándar] )
 
 Margen bruto % = DIVIDE ( [Margen bruto], [Ventas netas] )
 
@@ -131,12 +139,15 @@ SUMX (
 
 Concentración top 10 = DIVIDE ( [Ventas top 10 clientes], [Ventas netas] )
 
-Coste variable = SUM ( fact_ventas[coste_variable] )
+Coste variable = SUM ( fact_ventas_costes[coste_variable] )
 
-Margen de contribución = [Ventas netas] - [Coste variable]
+Margen de contribución =
+IF ( NOT ISEMPTY ( ALL ( fact_ventas_costes ) ), [Ventas netas] - [Coste variable] )
 
 Margen de contribución % = DIVIDE ( [Margen de contribución], [Ventas netas] )
 ```
+
+El `IF` deja el margen vacío a quien no ve los costes. Sin él, la resta daría un margen igual a las ventas.
 
 `coste_variable` es la parte del coste estándar que es materia prima, mano de obra directa y energía, según el escandallo. Ver [fabric/README](../../fabric/README.md).
 
@@ -328,8 +339,8 @@ Sigue la [matriz de accesos](../03-gobierno/seguridad-y-accesos.md). Hay cuatro 
 
 | Rol | Grupo Entra | Filtro de filas |
 |---|---|---|
-| `Comercial` | `GD_Comercial` | `dim_cliente` filtrada por `seguridad_cliente`. Sin contabilidad, presupuesto, producción ni calidad (`FALSE()`). Solo ve sus filas de `seguridad_cliente` |
-| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Ve la producción, las no conformidades y las reclamaciones de su planta, con el cliente de cada una. Sin ventas, pedidos, contabilidad ni presupuesto. Las columnas `descuento_pct` y `condiciones_pago_dias` de `dim_cliente` están vetadas (seguridad a nivel de objeto). El PPM y el % sobre ventas le salen vacíos, porque necesitan `fact_ventas` |
+| `Comercial` | `GD_Comercial` | `dim_cliente` filtrada por `seguridad_cliente`. Sin contabilidad, presupuesto, producción ni calidad (`FALSE()`). Tampoco ve costes, márgenes ni descuentos (ver abajo). Solo ve sus filas de `seguridad_cliente` |
+| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Ve la producción, las no conformidades y las reclamaciones de su planta, con el cliente de cada una. Sin ventas, pedidos, contabilidad ni presupuesto. Las columnas `descuento_pct` y `condiciones_pago_dias` de `dim_cliente` y `coste_estandar` de `dim_articulo` están vetadas (seguridad a nivel de objeto). Sí ve el coste de producción de su planta, en `fact_produccion`. El PPM y el % sobre ventas le salen vacíos, porque necesitan `fact_ventas` |
 | `Finanzas` | `GD_Finanzas` | Sin filtro |
 | `Direccion` | `GD_Direccion` | Sin filtro |
 
@@ -355,6 +366,16 @@ dim_cliente[cliente_id]
     )
 ```
 
+**Costes, márgenes y descuentos.** El rol `Comercial` no los ve, de dos formas:
+
+- **Tabla vacía.** `fact_ventas_costes` lleva el filtro `FALSE()`. Los márgenes le salen vacíos y las páginas no dan error.
+- **Columnas vetadas** (seguridad a nivel de objeto): `descuento_pct` en `dim_cliente`, `fact_ventas` y `fact_pedidos`, y `coste_estandar` en `dim_articulo`. Ninguna medida ni visual las usa. Si una las usara, daría error a este rol.
+
+Dos límites:
+
+- El comercial ve el precio de tarifa y el importe final de sus clientes, así que puede deducir el descuento con una resta.
+- Un usuario no debe estar a la vez en `Comercial` y en `Planta`: Power BI da error al combinar seguridad por filas y por objetos de roles distintos ([restricciones](https://learn.microsoft.com/en-us/analysis-services/tabular-models/object-level-security#restrictions)).
+
 **Cómo se ha probado.** En Desktop, con el motor local:
 
 - Con el rol `Comercial` y un usuario sin asignación: no ve clientes, ventas, EBITDA ni producción.
@@ -368,8 +389,8 @@ Las tablas de seguridad vienen de `asignacion_clientes` y `asignacion_plantas` (
 **Lo que falta.**
 
 - Probar en Desktop el rol `Planta` con la parte de calidad: debe ver solo las filas de su planta y no las columnas vetadas.
+- Probar en Desktop que el rol `Comercial` ve vacíos los márgenes y no ve las columnas vetadas.
 - Probar los roles con usuarios reales de Entra en el servicio.
-- La seguridad por columnas (ocultar `coste_estandar` y los márgenes a quien no es de dirección o finanzas) se llama **seguridad a nivel de objeto** en un modelo semántico. No se configura desde Power BI Desktop: se hace con Tabular Editor. Las medidas que usan la columna oculta devuelven error a esos usuarios, así que se ofrece una perspectiva o un informe aparte sin ellas.
 - Probar cada rol con **Ver como** en Desktop y, después, con un usuario real en el servicio.
 
 ## 6. Pruebas previstas

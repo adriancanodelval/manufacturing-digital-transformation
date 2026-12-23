@@ -12,6 +12,7 @@ ref table dim_cuenta
 ref table dim_centro_coste
 ref table dim_defecto
 ref table fact_ventas
+ref table fact_ventas_costes
 ref table fact_pedidos
 ref table fact_contabilidad
 ref table fact_presupuesto

@@ -14,6 +14,22 @@ relationship 79f4cfe5-6be7-5931-ad0a-90de275fa675
 	fromColumn: fact_ventas.planta_id
 	toColumn: dim_planta.planta_id
 
+relationship fefadc7c-c681-5e5a-a96a-7129bd7c8dc8
+	fromColumn: fact_ventas_costes.fecha_factura
+	toColumn: dim_fecha.fecha
+
+relationship 8268ad19-190a-5829-a2a4-a952794ef889
+	fromColumn: fact_ventas_costes.cliente_sk
+	toColumn: dim_cliente.cliente_sk
+
+relationship e46e7c1b-239b-5c2a-9f79-71edae557e5d
+	fromColumn: fact_ventas_costes.articulo_sk
+	toColumn: dim_articulo.articulo_sk
+
+relationship e14b1212-8aa0-5d90-abb3-f5569028a8c9
+	fromColumn: fact_ventas_costes.planta_id
+	toColumn: dim_planta.planta_id
+
 relationship 0cb7c6b2-12fc-5c21-bb26-31f5e20a4e11
 	fromColumn: fact_pedidos.fecha_pedido
 	toColumn: dim_fecha.fecha

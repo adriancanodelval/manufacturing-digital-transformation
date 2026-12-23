@@ -25,10 +25,21 @@ from informe_iac import (AZUL_NOCHE, ROJO, ROJO_CLARO, SUAVE_CLARO, VERDE, VERDE
                          escribe_informe)
 
 TABLAS = ["dim_fecha", "dim_cliente", "dim_articulo", "dim_planta", "dim_cuenta",
-          "dim_centro_coste", "dim_defecto", "fact_ventas", "fact_pedidos", "fact_contabilidad",
+          "dim_centro_coste", "dim_defecto", "fact_ventas", "fact_ventas_costes", "fact_pedidos",
+          "fact_contabilidad",
           "fact_presupuesto", "fact_produccion", "fact_no_conformidades",
           "fact_reclamaciones", "fact_calidad_dato",
           "seguridad_cliente", "seguridad_planta"]
+# Tablas que se cargan de un CSV compartido, con solo una parte de sus columnas.
+# Los costes y el margen de cada venta van en su propia tabla: así un rol puede verla
+# vacía entera. Si se vetaran como columnas, las medidas de margen darían error.
+COSTES_VENTA = ["coste_estandar", "margen_bruto", "coste_variable"]
+ORIGEN = {"fact_ventas_costes": "fact_ventas"}
+COLUMNAS = {
+    "fact_ventas": lambda cols: [c for c in cols if c not in COSTES_VENTA],
+    "fact_ventas_costes": lambda cols: ["fecha_factura", "cliente_sk", "articulo_sk", "planta_id",
+                                        *COSTES_VENTA],
+}
 # Tablas que solo usan los roles de seguridad: no se enseñan en el informe.
 TABLAS_OCULTAS = {"seguridad_cliente", "seguridad_planta"}
 
@@ -46,9 +57,10 @@ ENTERAS = {"anio", "mes", "trimestre", "semana_iso", "dia_semana", "es_laborable
 OCULTAS = {
     "dim_cliente": {"cliente_sk", "effective_from", "effective_to", "is_current"},
     "dim_articulo": {"articulo_sk", "effective_from", "effective_to", "is_current"},
-    "fact_ventas": {"cliente_sk", "articulo_sk", "importe_neto", "coste_estandar",
-                    "margen_bruto", "precio_unitario", "descuento_pct", "cantidad",
-                    "coste_variable"},
+    "fact_ventas": {"cliente_sk", "articulo_sk", "importe_neto", "precio_unitario",
+                    "descuento_pct", "cantidad"},
+    "fact_ventas_costes": {"fecha_factura", "cliente_sk", "articulo_sk", "planta_id",
+                           *COSTES_VENTA},
     "fact_pedidos": {"cliente_sk", "articulo_sk", "importe_bruto", "importe_neto_estimado",
                      "precio_unitario", "descuento_pct", "cantidad"},
     "fact_contabilidad": {"periodo", "importe_debe", "importe_haber", "importe_resultado",
@@ -93,6 +105,10 @@ def uid(texto: str) -> str:
 
 
 def tabla_tmdl(nombre: str, df: pd.DataFrame) -> str:
+    origen = ORIGEN.get(nombre, nombre)
+    elegidas = COLUMNAS[nombre](list(df.columns)) if nombre in COLUMNAS else None
+    if elegidas:
+        df = df[elegidas]
     cols = {c: tipo(nombre, c, df[c]) for c in df.columns}
     ocultas = OCULTAS.get(nombre, set())
     out = [f"table {nombre}"]
@@ -124,26 +140,37 @@ def tabla_tmdl(nombre: str, df: pd.DataFrame) -> str:
         out += ["\tcolumn mes_corto = LEFT ( dim_fecha[nombre_mes], 3 )", "\t\tdataType: string",
                 f"\t\tlineageTag: {uid('col/dim_fecha/mes_corto')}", "\t\tsummarizeBy: none",
                 "\t\tsortByColumn: mes\n"]
+    paso, seleccion = "Encabezados", []
+    if elegidas:
+        paso = "Columnas"
+        lista = ", ".join(f'"{c}"' for c in elegidas)
+        seleccion = [f"\t\t\t\t    Columnas = Table.SelectColumns(Encabezados, {{{lista}}}),"]
     tipos_m = ", ".join(f'{{"{c}", {M_TIPO[t]}}}' for c, t in cols.items())
     out += [
         f"\tpartition {nombre} = m",
         "\t\tmode: import",
         "\t\tsource =",
         "\t\t\t\tlet",
-        f'\t\t\t\t    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "{nombre}.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),',
+        f'\t\t\t\t    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "{origen}.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),',
         "\t\t\t\t    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),",
-        f'\t\t\t\t    Tipos = Table.TransformColumnTypes(Encabezados, {{{tipos_m}}}, "en-US")',
+        *seleccion,
+        f'\t\t\t\t    Tipos = Table.TransformColumnTypes({paso}, {{{tipos_m}}}, "en-US")',
         "\t\t\t\tin",
         "\t\t\t\t    Tipos\n",
     ]
     return "\n".join(out)
 
 
+# ALL respeta la seguridad por filas: si el rol no ve la tabla, está vacía.
+VE_COSTES = "NOT ISEMPTY ( ALL ( fact_ventas_costes ) )"
+
 # (nombre, DAX, formato, carpeta)
 MEDIDAS = [
     ("Ventas netas", "SUM ( fact_ventas[importe_neto] )", "#,0", "Ventas"),
-    ("Coste estándar", "SUM ( fact_ventas[coste_estandar] )", "#,0", "Ventas"),
-    ("Margen bruto", "[Ventas netas] - [Coste estándar]", "#,0", "Ventas"),
+    ("Coste estándar", "SUM ( fact_ventas_costes[coste_estandar] )", "#,0", "Ventas"),
+    # Sin permiso para ver los costes, el margen queda vacío: restar un coste vacío
+    # daría un margen igual a las ventas.
+    ("Margen bruto", f"IF ( {VE_COSTES}, [Ventas netas] - [Coste estándar] )", "#,0", "Ventas"),
     ("Margen bruto %", "DIVIDE ( [Margen bruto], [Ventas netas] )", "0.0%", "Ventas"),
     ("Ventas exportación", "CALCULATE ( [Ventas netas], dim_cliente[es_exportacion] = 1 )", "#,0", "Ventas"),
     ("Peso exportación", "DIVIDE ( [Ventas exportación], [Ventas netas] )", "0.0%", "Ventas"),
@@ -200,8 +227,8 @@ MEDIDAS = [
      "#,0", "Calidad del dato"),
     ("Diferencia contabilidad - ventas", "[Ingresos real] - [Ventas netas]", "#,0.00", "Control"),
     # Margen de contribución: ventas menos el coste variable del escandallo.
-    ("Coste variable", "SUM ( fact_ventas[coste_variable] )", "#,0", "Ventas"),
-    ("Margen de contribución", "[Ventas netas] - [Coste variable]", "#,0", "Ventas"),
+    ("Coste variable", "SUM ( fact_ventas_costes[coste_variable] )", "#,0", "Ventas"),
+    ("Margen de contribución", f"IF ( {VE_COSTES}, [Ventas netas] - [Coste variable] )", "#,0", "Ventas"),
     ("Margen de contribución %", "DIVIDE ( [Margen de contribución], [Ventas netas] )", "0.0%", "Ventas"),
     # Producción y coste por pieza.
     ("Unidades producidas", "SUM ( fact_produccion[unidades_producidas] )", "#,0", "Costes"),
@@ -355,10 +382,12 @@ ROLES = {
     "Direccion": {},
     "Finanzas": {},
     # Comercial: solo sus clientes; sin contabilidad, presupuesto, producción ni calidad.
+    # Tampoco ve costes, márgenes ni descuentos (fact_ventas_costes y COLUMNAS_VETADAS).
     "Comercial": {
         "dim_cliente": FILTRO_CLIENTE,
         "seguridad_cliente": "seguridad_cliente[usuario] = USERPRINCIPALNAME ()",
         "seguridad_planta": "FALSE ()",
+        "fact_ventas_costes": "FALSE ()",
         "fact_contabilidad": "FALSE ()",
         "fact_presupuesto": "FALSE ()",
         "fact_produccion": "FALSE ()",
@@ -367,12 +396,14 @@ ROLES = {
     },
     # Planta: producción, no conformidades y reclamaciones de su planta; sin ventas ni
     # finanzas. Ve los clientes porque cada fila de calidad cuelga de uno, pero no
-    # sus condiciones comerciales (COLUMNAS_VETADAS).
+    # sus condiciones comerciales. Tampoco ve el coste estándar del catálogo de
+    # artículos (COLUMNAS_VETADAS).
     "Planta": {
         "dim_planta": FILTRO_PLANTA,
         "seguridad_planta": "seguridad_planta[usuario] = USERPRINCIPALNAME ()",
         "seguridad_cliente": "FALSE ()",
         "fact_ventas": "FALSE ()",
+        "fact_ventas_costes": "FALSE ()",
         "fact_pedidos": "FALSE ()",
         "fact_contabilidad": "FALSE ()",
         "fact_presupuesto": "FALSE ()",
@@ -380,18 +411,29 @@ ROLES = {
 }
 
 # Seguridad a nivel de objeto: columnas que un rol no puede ver ni consultar.
+# Ninguna medida ni visual las usa: si alguna lo hiciera, daría error a ese rol.
 COLUMNAS_VETADAS = {
-    "Planta": {"dim_cliente": ["condiciones_pago_dias", "descuento_pct"]},
+    "Comercial": {
+        "dim_cliente": ["descuento_pct"],
+        "dim_articulo": ["coste_estandar"],
+        "fact_ventas": ["descuento_pct"],
+        "fact_pedidos": ["descuento_pct"],
+    },
+    "Planta": {
+        "dim_cliente": ["condiciones_pago_dias", "descuento_pct"],
+        "dim_articulo": ["coste_estandar"],
+    },
 }
 
 
 def rol_tmdl(nombre: str, filtros: dict[str, str]) -> str:
     out = [f"role {nombre}", "\tmodelPermission: read\n"]
-    for tabla, expr in filtros.items():
-        out.append(f"\ttablePermission {tabla} = {expr}\n")
-    for tabla, columnas in COLUMNAS_VETADAS.get(nombre, {}).items():
-        out.append(f"\ttablePermission {tabla}\n")
-        for c in columnas:
+    vetadas = COLUMNAS_VETADAS.get(nombre, {})
+    # Una tabla con filtro y columnas vetadas lleva las dos cosas en el mismo bloque.
+    for tabla in [*filtros, *(t for t in vetadas if t not in filtros)]:
+        filtro = f" = {filtros[tabla]}" if tabla in filtros else ""
+        out.append(f"\ttablePermission {tabla}{filtro}\n")
+        for c in vetadas.get(tabla, []):
             out.append(f"\t\tcolumnPermission {c}\n\t\t\tmetadataPermission: none\n")
     out.append(f"\tannotation PBI_Id = {uid('rol/' + nombre).replace('-', '')}\n")
     return "\n".join(out)
@@ -429,6 +471,10 @@ RELACIONES = [
     ("fact_ventas.cliente_sk", "dim_cliente.cliente_sk", True),
     ("fact_ventas.articulo_sk", "dim_articulo.articulo_sk", True),
     ("fact_ventas.planta_id", "dim_planta.planta_id", True),
+    ("fact_ventas_costes.fecha_factura", "dim_fecha.fecha", True),
+    ("fact_ventas_costes.cliente_sk", "dim_cliente.cliente_sk", True),
+    ("fact_ventas_costes.articulo_sk", "dim_articulo.articulo_sk", True),
+    ("fact_ventas_costes.planta_id", "dim_planta.planta_id", True),
     ("fact_pedidos.fecha_pedido", "dim_fecha.fecha", True),
     ("fact_pedidos.fecha_entrega_solicitada", "dim_fecha.fecha", False),
     ("fact_pedidos.cliente_sk", "dim_cliente.cliente_sk", True),
@@ -523,7 +569,7 @@ def main() -> None:
             f'expression RutaDatos = "{ruta_m}" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]\n'
             f"\tlineageTag: {uid('expr/RutaDatos')}\n")
     for t in TABLAS:
-        df = pd.read_csv(datos / f"{t}.csv", keep_default_na=False)
+        df = pd.read_csv(datos / f"{ORIGEN.get(t, t)}.csv", keep_default_na=False)
         escribe(modelo / "definition" / "tables" / f"{t}.tmdl", tabla_tmdl(t, df))
     escribe(modelo / "definition" / "tables" / "_Medidas.tmdl", tabla_medidas())
     escribe(modelo / "definition" / "relationships.tmdl", relaciones_tmdl())
