@@ -107,6 +107,7 @@ ICONOS = {
     "barras": '<path d="M4 20h16M7 20v-6M12 20V9M17 20V4"/>',
     "tendencia": '<path d="M3 17l6-6 4 4 8-9M15 6h6v6"/>',
     "pedidos": '<path d="M6 4h12v17l-3-2-3 2-3-2-3 2zM9 9h6M9 13h6"/>',
+    "calendario": '<path d="M4 6h16v14H4zM4 10h16M8 3.5v4M16 3.5v4"/>',
     "objetivo": '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
     "mundo": '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/>',
     "personas": '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-8 13-8 13 0M16 5a3.5 3.5 0 0 1 0 6.500M18 14.500c2.500.8 3.500 2.800 3.500 5.500"/>',
@@ -275,7 +276,7 @@ def _menu() -> dict:
     """Menú de páginas sobre la barra oscura; la página abierta va resaltada."""
     def estados(**por_estado):
         return [{**_props(**v), "selector": {"id": k}} for k, v in por_estado.items()]
-    fuente = {"fontFamily": "Segoe UI Semibold", "fontSize": 9.0, "leftMargin": 0, "rightMargin": 0}
+    fuente = {"fontFamily": "Segoe UI Semibold", "fontSize": 8.5, "leftMargin": 0, "rightMargin": 0}
     objetos = {
         "text": [_props(show=True), *estados(
             default={"fontColor": SUAVE_CLARO, **fuente}, hover={"fontColor": "#FFFFFF", **fuente},
@@ -341,7 +342,8 @@ def segmentadores(lista: list[tuple]) -> list[dict]:
 
 # Indicadores en euros o piezas: se abrevian (mil, mill.) con un decimal.
 ABREVIADAS = {"Ventas netas", "EBITDA real", "Entrada de pedidos", "Ingresos real", "EBITDA presupuesto",
-              "Desviación EBITDA", "Unidades producidas", "Coste de no calidad"}
+              "Desviación EBITDA", "Unidades producidas", "Coste de no calidad",
+              "Importe previsto 6 meses", "Piezas previstas 6 meses", "Importe en cartera 6 meses"}
 
 
 def _tarjeta(nombre, x, y, ancho, alto, medida, tam, color, z, abreviar=False) -> dict:
@@ -387,8 +389,8 @@ def _kpi(medida: str, icono: str, nota: str | None = None, **extra) -> dict:
     """Indicador de la banda. Sin nota, compara con el año anterior."""
     if nota:
         return {"medida": medida, "icono": icono, "nota": nota, **extra}
-    vs = f"{medida} vs año anterior"
-    return {"medida": medida, "icono": icono, "vs": (vs, f"Color {vs}"), **extra}
+    texto = f"{medida} vs año anterior"
+    return {"medida": medida, "icono": icono, "vs": (texto, f"Color {texto}"), **extra}
 
 
 
@@ -626,6 +628,44 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
                familia, "Ventas netas", MILLONES, 1),
     ]
 
+    # Previsión de demanda. Sin filtro de año: la página enseña 12 meses pasados y 6 futuros.
+    mes_anio = col("dim_fecha", "mes_anio", "Mes")
+    (xa, wa), (xb, wb) = _cols(2, 1)
+    (xc, wc), (xd, wd) = _cols(1, 1)
+    demanda_mes = area("demanda_mes", xa, y1, wa, h1, "Demanda real y prevista",
+                       "Piezas por mes. Lo ya pasado, previsto con 3 meses de antelación",
+                       mes_anio, {"Demanda real": AZUL_IAC, "Demanda prevista": NARANJA}, unidades=MILES)
+    # Son 18 meses con su año: con letra más pequeña caben en horizontal.
+    demanda_mes["visual"]["objects"]["categoryAxis"][0]["properties"].update(_props(fontSize=8.0)["properties"])
+    prevision = [
+        *cabecera("Previsión de demanda", "Próximos 6 meses, por mes de entrega"),
+        *segmentadores([seg_planta, seg_segmento, seg_familia]),
+        *banda([_kpi("Importe previsto 6 meses", "euro", titulo="Previsto a 6 meses",
+                     vs=("Previsto vs año anterior", "Color Previsto vs año anterior")),
+                _kpi("Piezas previstas 6 meses", "pieza", "a entregar en 6 meses", titulo="Piezas previstas"),
+                _kpi("Importe en cartera 6 meses", "pedidos", "ya pedido por los clientes", titulo="En cartera"),
+                _kpi("Error de previsión %", "objetivo", "por familia y mes, a 3 meses", titulo="Error de previsión"),
+                _kpi("Error repitiendo el año anterior %", "calendario", "para comparar",
+                     titulo="Error si se repite el año")]),
+        demanda_mes,
+        columnas("cartera_mes", xb, y1, wb, h1, "Lo pedido y lo que falta por pedir", "Importe previsto por mes",
+                 mes_anio, {"Importe en cartera 6 meses": AZUL_BANDA, "Importe por pedir 6 meses": CIAN},
+                 apiladas=True, unidades=MILLONES, decimales=1,
+                 nombres={"Importe en cartera 6 meses": "En cartera", "Importe por pedir 6 meses": "Por pedir"}),
+        tabla("clientes", xc, y2, wc, h2, "Clientes", "Previsión a 6 meses, y cuánto se han desviado en los últimos 12",
+              [cliente], [med("Importe previsto 6 meses", "Previsto"), med("Importe en cartera 6 meses", "En cartera"),
+                          med("Variación prevista %", "vs año ant."),
+                          med("Real frente a lo previsto %", "Desvío 12 m")],
+              orden=_orden("Importe previsto 6 meses"), barras_en=["Importe previsto 6 meses"],
+              colores={"Variación prevista %": "Color Variación prevista %",
+                       "Real frente a lo previsto %": "Color Real frente a lo previsto %"}),
+        tabla("familias", xd, y2, wd, h2, "Familias", "Piezas a 6 meses y fiabilidad de la previsión",
+              [familia], [med("Piezas previstas 6 meses", "Piezas"), med("Variación prevista %", "vs año ant."),
+                          med("Error de previsión %", "Error"), med("Sesgo de previsión %", "Sesgo")],
+              orden=_orden("Piezas previstas 6 meses"), barras_en=["Piezas previstas 6 meses", "Error de previsión %"],
+              colores={"Variación prevista %": "Color Variación prevista %"}),
+    ]
+
     # Finanzas
     (xa, wa), (xb, wb) = _cols(1, 1)
     (xc, wc), (xd, wd) = _cols(3, 2)
@@ -754,6 +794,7 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
                med("Diferencia coste producción - contabilidad", "Diferencia")]),
     ]
     return [("resumen", "Resumen ejecutivo", resumen), ("comercial", "Comercial", comercial),
+            ("prevision", "Previsión de demanda", prevision),
             ("finanzas", "Finanzas", finanzas), ("costes", "Costes y producción", costes),
             ("no_calidad", "Calidad y reclamaciones", no_calidad),
             ("calidad", "Calidad del dato", calidad),

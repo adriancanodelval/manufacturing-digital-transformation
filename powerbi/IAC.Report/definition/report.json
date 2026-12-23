@@ -97,6 +97,11 @@
           "type": "Image"
         },
         {
+          "name": "icono_calendario.svg",
+          "path": "icono_calendario.svg",
+          "type": "Image"
+        },
+        {
           "name": "icono_objetivo.svg",
           "path": "icono_objetivo.svg",
           "type": "Image"

@@ -65,6 +65,19 @@ table dim_fecha
 		summarizeBy: none
 		sortByColumn: mes
 
+	column mes_anio = LEFT ( dim_fecha[nombre_mes], 3 ) & " " & RIGHT ( dim_fecha[anio], 2 )
+		dataType: string
+		lineageTag: 60968937-233e-5eba-ab09-6ee2be26a73f
+		summarizeBy: none
+		sortByColumn: orden_mes
+
+	column orden_mes = dim_fecha[anio] * 100 + dim_fecha[mes]
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: e5a12183-4065-586c-a84b-d152ea09c886
+		summarizeBy: none
+
 	partition dim_fecha = m
 		mode: import
 		source =

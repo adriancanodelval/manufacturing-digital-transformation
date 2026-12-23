@@ -65,6 +65,10 @@ erDiagram
     dim_articulo ||--o{ fact_reclamaciones : articulo_sk
     dim_planta ||--o{ fact_reclamaciones : planta_id
     dim_defecto ||--o{ fact_reclamaciones : defecto_id
+    dim_fecha ||--o{ fact_prevision_demanda : periodo
+    dim_cliente ||--o{ fact_prevision_demanda : cliente_sk
+    dim_articulo ||--o{ fact_prevision_demanda : articulo_sk
+    dim_planta ||--o{ fact_prevision_demanda : planta_id
 ```
 
 | Desde (muchos) | Hacia (uno) | Columna | Estado |
@@ -79,6 +83,8 @@ erDiagram
 | `fact_pedidos` | `dim_cliente` | `cliente_sk` | Activa |
 | `fact_pedidos` | `dim_articulo` | `articulo_sk` | Activa |
 | `fact_pedidos` | `dim_planta` | `planta_id` | Activa |
+| `fact_prevision_demanda` | `dim_fecha` | `periodo` → `fecha` (mes de entrega) | Activa |
+| `fact_prevision_demanda` | `dim_cliente`, `dim_articulo`, `dim_planta` | `cliente_sk`, `articulo_sk`, `planta_id` | Activas. Versión vigente en el mes |
 | `fact_contabilidad` | `dim_fecha` | `periodo` → `fecha` | Activa |
 | `fact_contabilidad` | `dim_cuenta` | `cuenta` | Activa |
 | `fact_contabilidad` | `dim_centro_coste` | `centro_coste_id` | Activa |
@@ -95,7 +101,7 @@ erDiagram
 
 Reglas: todas las relaciones son de **uno a muchos** con filtro en **un solo sentido** (de la dimensión al hecho). `dim_fecha` se marca como **tabla de fechas** por la columna `fecha`.
 
-`fact_calidad_dato` (resultado de las reglas de calidad de silver: lote, tabla, regla, acción, filas revisadas y afectadas) **no tiene relaciones**. Es una tabla independiente para la página *Calidad del dato*. Tampoco las tienen `seguridad_cliente` y `seguridad_planta`: están ocultas y solo las leen los roles. El modelo tiene **18 tablas** más la de medidas.
+`fact_calidad_dato` (resultado de las reglas de calidad de silver: lote, tabla, regla, acción, filas revisadas y afectadas) **no tiene relaciones**. Es una tabla independiente para la página *Calidad del dato*. Tampoco las tienen `seguridad_cliente` y `seguridad_planta`: están ocultas y solo las leen los roles. El modelo tiene **19 tablas** más la de medidas.
 
 `fact_ventas_costes` no existe en gold: sale del mismo `fact_ventas.csv` y lleva las columnas `coste_estandar`, `margen_bruto` y `coste_variable` de cada línea. Está aparte para poder ocultarla entera a los roles que no ven costes (ver [seguridad](#5-seguridad)). El margen se puede cortar por fecha, cliente, artículo y planta, pero no por número de factura ni por tipo de documento.
 
@@ -301,6 +307,34 @@ Además, `Reclamaciones`, `Reclamaciones abiertas` y `No conformidades`, y la co
 - Un mes con entregas y sin reclamaciones da **0** PPM, no vacío. Pero si el rol del usuario no ve ninguna reclamación, el PPM sale **vacío**: un 0 parecería un buen dato.
 - El coste de la chatarra ya está dentro del coste real de producción. No se resta otra vez del margen. Ver [fabric/README](../../fabric/README.md#ppm-y-coste-de-no-calidad).
 
+### Previsión de demanda (carpeta *Previsión*)
+
+`fact_prevision_demanda` trae 6 meses futuros (`es_futura = 1`) y 12 pasados (`es_futura = 0`), previstos con 3 meses de antelación. El método está en [fabric/README](../../fabric/README.md#previsión-de-demanda).
+
+```dax
+Demanda prevista = SUM ( fact_prevision_demanda[unidades_prevision] )
+
+Demanda real = SUM ( fact_prevision_demanda[unidades_real] )
+
+Importe previsto 6 meses =
+CALCULATE ( SUM ( fact_prevision_demanda[importe_prevision] ),
+    KEEPFILTERS ( fact_prevision_demanda[es_futura] = 1 ) )
+
+Error de previsión % =
+DIVIDE (
+    SUMX (
+        SUMMARIZE (
+            CALCULATETABLE ( fact_prevision_demanda, KEEPFILTERS ( fact_prevision_demanda[es_futura] = 0 ) ),
+            dim_articulo[familia], fact_prevision_demanda[periodo] ),
+        ABS ( CALCULATE ( SUM ( fact_prevision_demanda[unidades_prevision] ) ) - [Demanda real] ) ),
+    [Demanda real] )
+```
+
+- El error se mide **por familia y mes**, aunque se filtre por cliente o planta. Cuanto más fino es el filtro, mayor sale.
+- `Error repitiendo el año anterior %` aplica la misma cuenta a la demanda del mismo mes del año anterior. Es la vara de medir: la previsión aporta si queda por debajo.
+- `Sesgo de previsión %` positivo significa que se previó de más; `Real frente a lo previsto %` positivo, que el cliente pidió más de lo previsto.
+- La página no lleva filtro de año, porque cruza de un año a otro. Su eje usa `dim_fecha[mes_anio]`.
+
 ### Calidad del dato (carpeta *Calidad del dato*)
 
 ```dax
@@ -340,7 +374,7 @@ Sigue la [matriz de accesos](../03-gobierno/seguridad-y-accesos.md). Hay cuatro 
 | Rol | Grupo Entra | Filtro de filas |
 |---|---|---|
 | `Comercial` | `GD_Comercial` | `dim_cliente` filtrada por `seguridad_cliente`. Sin contabilidad, presupuesto, producción ni calidad (`FALSE()`). Tampoco ve costes, márgenes ni descuentos (ver abajo). Solo ve sus filas de `seguridad_cliente` |
-| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Ve la producción, las no conformidades y las reclamaciones de su planta, con el cliente de cada una. Sin ventas, pedidos, contabilidad ni presupuesto. Las columnas `descuento_pct` y `condiciones_pago_dias` de `dim_cliente` y `coste_estandar` de `dim_articulo` están vetadas (seguridad a nivel de objeto). Sí ve el coste de producción de su planta, en `fact_produccion`. El PPM y el % sobre ventas le salen vacíos, porque necesitan `fact_ventas` |
+| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Ve la producción, las no conformidades y las reclamaciones de su planta, con el cliente de cada una. Sin ventas, pedidos, previsión de demanda, contabilidad ni presupuesto. Las columnas `descuento_pct` y `condiciones_pago_dias` de `dim_cliente` y `coste_estandar` de `dim_articulo` están vetadas (seguridad a nivel de objeto). Sí ve el coste de producción de su planta, en `fact_produccion`. El PPM y el % sobre ventas le salen vacíos, porque necesitan `fact_ventas` |
 | `Finanzas` | `GD_Finanzas` | Sin filtro |
 | `Direccion` | `GD_Direccion` | Sin filtro |
 
@@ -411,7 +445,7 @@ Salvo las marcadas, las cifras de esta tabla se han comprobado en Desktop. Coinc
 | `Desviación EBITDA %` por año | −4,4 / −8,6 / −9,5 % (total −7,7 %) |
 | `Importe real`, `Importe presupuesto` y `Desviación favorable`, 2025 | Ingresos 58,15 / 60,12 / −1,97 M€; aprovisionamientos 30,21 / 30,98 / +0,77 M€; total de la desviación −0,43 M€ |
 | Variación frente al año anterior, 2025 | Ventas +8,6 %, EBITDA +11,2 %, pedidos +6,2 %, margen bruto +0,1 pp |
-| Variación de 2024 | «Sin datos del año anterior» |
+| Variación de 2024 | «Sin año anterior» |
 | `Tasa de rechazo %` por planta | Logroño 1,19 %, Calahorra 1,99 % |
 | `Desviación coste %` por año | 1,3 / 1,4 / 2,1 % |
 | Calidad del dato | 154 reglas evaluadas, 54 con incidencias, 584 filas afectadas, 146 en cuarentena. **Sin comprobar en Desktop** desde la fase 3 |
@@ -420,6 +454,9 @@ Salvo las marcadas, las cifras de esta tabla se han comprobado en Desktop. Coinc
 | `Reclamaciones` por año | 87 / 95 / 80, con 9 abiertas. En Desktop solo se han comprobado el total (262) y las abiertas |
 | `Coste de no calidad` por año | 825.154 / 880.152 / 887.568 €, el 1,54 / 1,51 / 1,46 % de las ventas. En Desktop solo se ha comprobado el total (2.592.874 €, 1,50 %) |
 | `Diferencia chatarra - rechazo` por año | 0. **Sin comprobar en Desktop** |
+| `Demanda prevista` y `Importe previsto 6 meses` | De enero a junio de 2027: 2.540.089 piezas y 31.420.742 €. **Sin comprobar en Desktop** |
+| `Importe en cartera 6 meses` | 4.076.704 €. **Sin comprobar en Desktop** |
+| `Error de previsión %` y `Error repitiendo el año anterior %` | 16,7 % y 25,2 %. **Sin comprobar en Desktop** |
 | `Ventas netas` al filtrar por una planta | Suma de las dos plantas = total |
 | Cliente con cambio de segmento (por ejemplo `CLI-0003`) | Aparece con las dos versiones en el detalle y una vez en el agregado actual |
 | Filtro por planta sobre `EBITDA real` | Falta el coste de los centros generales (esperado) |
@@ -440,3 +477,4 @@ Los valores salen de las pruebas de Spark en local. Si Desktop da otra cifra, el
 3. ¿Quién mantiene las tablas de seguridad y con qué frecuencia?
 4. ¿El EBITDA de dirección incluye los costes de los centros generales repartidos por planta? Hoy no se reparten.
 5. ¿Hace falta un rol para el equipo de calidad, y deben ver el PPM los jefes de planta? El PPM necesita las piezas entregadas, que están en `fact_ventas` junto a los importes.
+6. ¿Deben ver la previsión los jefes de planta? Les sirve para planificar, pero lleva importes y pedidos por cliente, que hoy no ven.
