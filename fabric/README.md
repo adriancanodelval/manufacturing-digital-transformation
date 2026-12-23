@@ -27,6 +27,7 @@ CSV de origen → bronze → silver → gold
 | `dim_fecha` | Un día por fila |
 | `fact_ventas` | Una línea de factura o abono, con importe, coste, margen bruto y coste variable (para el margen de contribución) |
 | `fact_pedidos` | Una línea de pedido. Importe bruto y neto estimado con el descuento del cliente en esa fecha |
+| `fact_prevision_demanda` | Demanda prevista por mes de entrega, cliente y artículo: 6 meses futuros y 12 pasados con su dato real |
 | `dim_cuenta` | Plan de cuentas, con `signo` (+1 ingresos, −1 gastos) y `orden_grupo` (orden de la cuenta de resultados) |
 | `dim_centro_coste` | Centros de coste y su planta |
 | `fact_contabilidad` | Un apunte del mayor, con `importe_resultado` = haber − debe y `periodo` (primer día del mes) |
@@ -109,6 +110,33 @@ El coste real de todos los artículos suma lo mismo que la contabilidad, mes a m
 
 Las piezas de chatarra del QMS son las mismas que las rechazadas en `fact_produccion`. La prueba local comprueba que cuadran por mes y artículo.
 
+## Previsión de demanda
+
+La demanda son las **piezas pedidas**, en el mes en que el cliente quiere recibirlas.
+
+| Paso | Cómo se calcula |
+|---|---|
+| Último mes cerrado | El último mes completo con pedidos. Desde ahí se prevén los 6 siguientes |
+| Media mensual | Piezas de los últimos 12 meses ÷ 12, por cliente y artículo |
+| Índice del mes | Cada mes frente a la media de los 12 que lo rodean, para toda la empresa y en euros, que es más estable que en piezas |
+| Cartera | Lo que ya está pedido con entrega en ese mes |
+| Cobertura | Parte de la demanda que suele estar pedida con esa antelación: un 85 % con un mes, un 11 % con dos y nada con tres |
+| Previsión | Cartera + media × índice × (1 − cobertura) |
+
+**Cuánto se equivoca.** Cada mes de 2026 se prevé con los datos que había 3 meses antes y se compara con lo real. Error absoluto sobre la demanda real, en piezas:
+
+| Nivel | Previsión | Repetir el año anterior |
+|---|---|---|
+| Total empresa, por mes | 6,8 % | 12,1 % |
+| Familia y mes | 16,7 % | 25,2 % |
+| Cliente y mes | 39,5 % | 55,7 % |
+| Cliente, artículo y mes | 129 % | 147 % |
+
+- Por cliente y artículo, mes a mes, **no es fiable con ningún método**: cada pareja pide unas pocas veces al año. Ese detalle existe para poder sumar por familia, planta o cliente grande.
+- El método se eligió comparando varias alternativas sobre esos mismos 12 meses, así que el error de meses nuevos puede ser algo mayor.
+- La previsión no añade crecimiento: en 2026 se quedó un 2 % corta de media.
+- Los datos son sintéticos y su estacionalidad es regular. Con datos reales el error será otro.
+
 ## Reglas de calidad en silver
 
 | Tabla | Regla | Qué ocurre |
@@ -162,11 +190,12 @@ La prueba hace tres cargas:
 3. **Fase 2** (sobre el lote 2): comprueba pedidos (fechas, duplicados, cuarentena), que silver de contabilidad y presupuesto igualan a la referencia, que los **ingresos contables cuadran con las ventas mes a mes**, que real y presupuesto no pierden ni duplican filas, que el EBITDA y el resultado salen de las cuentas y que la entrada de pedidos es razonable frente a las ventas. También que repetir la carga da las mismas filas en todas las tablas.
    Además comprueba escandallos, producción y asignaciones: silver igual que la referencia, cuarentena y duplicados detectados, tablas de seguridad, que el **coste real de producción cuadra con la contabilidad mes a mes** y que el coste variable de cada venta es menor que su coste estándar.
    Y de la fase 3: no conformidades y reclamaciones igual que la referencia, cada fila mala en su motivo, que la **chatarra cuadra con el rechazo de producción**, y que el PPM y el coste de no calidad coinciden con un cálculo aparte hecho con pandas.
+   Y la **previsión de demanda**: ventana de meses, cartera y demanda real iguales que los pedidos, piezas previstas iguales que un cálculo aparte en pandas que solo usa los datos de cada corte, y error menor que el de repetir el año anterior.
 4. **Lote 3**: añade a propósito filas malas en asientos, presupuesto, no conformidades y reclamaciones (fecha rota, importe vacío o negativo, claves que no existen, mes 13, clave repetida, estado desconocido) y comprueba que cada una cae en su motivo de cuarentena y no contamina silver. Los datos sintéticos no traen estos errores, por eso se inyectan aquí.
 
-Resultado esperado: todas las comprobaciones correctas (101).
+Resultado esperado: todas las comprobaciones correctas (107).
 
-> **Probado el 2026-12-22** con PySpark 3.5 y Java 21: 101 de 101, incluidas las 17 de costes y seguridad que estaban sin ejecutar. Los CSV de `powerbi/datos` que se habían calculado con pandas coinciden con la exportación de Spark, salvo redondeo (menos de 0,0001 €).
+> **Probado el 2026-12-22** con PySpark 3.5 y Java 21: 107 de 107, incluidas las 17 de costes y seguridad que estaban sin ejecutar. Los CSV de `powerbi/datos` que se habían calculado con pandas coinciden con la exportación de Spark, salvo redondeo (menos de 0,0001 €).
 
 ## Llevarlo a Fabric
 

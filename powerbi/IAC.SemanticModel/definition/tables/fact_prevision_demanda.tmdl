@@ -1,0 +1,116 @@
+table fact_prevision_demanda
+	lineageTag: a319b0bd-bc48-53bb-9648-5bc3794904cd
+
+	column periodo
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		isHidden
+		lineageTag: fb2c3e99-1032-5138-aff2-1f495861f658
+		summarizeBy: none
+		sourceColumn: periodo
+
+	column es_futura
+		dataType: int64
+		formatString: 0
+		lineageTag: 0db72699-34f8-5fa4-b362-c4da47ba4775
+		summarizeBy: none
+		sourceColumn: es_futura
+
+	column meses_antelacion
+		dataType: int64
+		formatString: 0
+		lineageTag: d0c84a2a-494c-5322-8a95-30388c6876f2
+		summarizeBy: none
+		sourceColumn: meses_antelacion
+
+	column cliente_sk
+		dataType: string
+		isHidden
+		lineageTag: 84197c71-635e-5e3b-9edc-e39f0f0438f0
+		summarizeBy: none
+		sourceColumn: cliente_sk
+
+	column articulo_sk
+		dataType: string
+		isHidden
+		lineageTag: d5a49d81-b24a-5364-86cc-177d8ddb431f
+		summarizeBy: none
+		sourceColumn: articulo_sk
+
+	column planta_id
+		dataType: string
+		lineageTag: 858b76d6-a902-54f1-ba06-248b3d36c118
+		summarizeBy: none
+		sourceColumn: planta_id
+
+	column unidades_prevision
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: fc829fc4-c481-5b74-b492-d6f24fce955b
+		summarizeBy: none
+		sourceColumn: unidades_prevision
+
+	column importe_prevision
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 96e8ecec-62a2-50e4-b13c-ceb7e093b8e2
+		summarizeBy: none
+		sourceColumn: importe_prevision
+
+	column unidades_cartera
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: df2c348a-959d-56b3-b274-39c426caa42b
+		summarizeBy: none
+		sourceColumn: unidades_cartera
+
+	column importe_cartera
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 9224863f-029a-5ce6-bd54-bf9e7dd00c46
+		summarizeBy: none
+		sourceColumn: importe_cartera
+
+	column unidades_real
+		dataType: string
+		isHidden
+		lineageTag: 50bf8d87-5071-5a0f-8972-e32b0cac0f4e
+		summarizeBy: none
+		sourceColumn: unidades_real
+
+	column importe_real
+		dataType: string
+		isHidden
+		lineageTag: d0f534d7-beaa-5347-86e9-8c09b09e8d4b
+		summarizeBy: none
+		sourceColumn: importe_real
+
+	column unidades_anio_anterior
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 647f0955-be17-5d3f-b088-37ba2ddac990
+		summarizeBy: none
+		sourceColumn: unidades_anio_anterior
+
+	column importe_anio_anterior
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 1f772c50-70ee-5b77-95c8-b905a4def134
+		summarizeBy: none
+		sourceColumn: importe_anio_anterior
+
+	partition fact_prevision_demanda = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "fact_prevision_demanda.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"periodo", type date}, {"es_futura", Int64.Type}, {"meses_antelacion", Int64.Type}, {"cliente_sk", type text}, {"articulo_sk", type text}, {"planta_id", type text}, {"unidades_prevision", type number}, {"importe_prevision", type number}, {"unidades_cartera", type number}, {"importe_cartera", type number}, {"unidades_real", type text}, {"importe_real", type text}, {"unidades_anio_anterior", type number}, {"importe_anio_anterior", type number}}, "en-US")
+				in
+				    Tipos

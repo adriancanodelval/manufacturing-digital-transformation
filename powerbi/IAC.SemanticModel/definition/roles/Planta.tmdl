@@ -13,6 +13,8 @@ role Planta
 
 	tablePermission fact_pedidos = FALSE ()
 
+	tablePermission fact_prevision_demanda = FALSE ()
+
 	tablePermission fact_contabilidad = FALSE ()
 
 	tablePermission fact_presupuesto = FALSE ()

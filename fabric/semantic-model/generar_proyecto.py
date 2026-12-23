@@ -26,6 +26,7 @@ from informe_iac import (AZUL_NOCHE, ROJO, ROJO_CLARO, SUAVE_CLARO, VERDE, VERDE
 
 TABLAS = ["dim_fecha", "dim_cliente", "dim_articulo", "dim_planta", "dim_cuenta",
           "dim_centro_coste", "dim_defecto", "fact_ventas", "fact_ventas_costes", "fact_pedidos",
+          "fact_prevision_demanda",
           "fact_contabilidad",
           "fact_presupuesto", "fact_produccion", "fact_no_conformidades",
           "fact_reclamaciones", "fact_calidad_dato",
@@ -52,7 +53,7 @@ ENTERAS = {"anio", "mes", "trimestre", "semana_iso", "dia_semana", "es_laborable
            "condiciones_pago_dias", "es_postventa", "unidades_producidas",
            "unidades_rechazadas", "unidades_buenas", "orden_grupo",
            "linea_pedido", "unidades_afectadas", "unidades_chatarra", "unidades_reclamadas",
-           "unidades_defectuosas"}
+           "unidades_defectuosas", "es_futura", "meses_antelacion"}
 # Columnas que no se enseñan: claves técnicas e importes que se usan vía medidas.
 OCULTAS = {
     "dim_cliente": {"cliente_sk", "effective_from", "effective_to", "is_current"},
@@ -63,6 +64,9 @@ OCULTAS = {
                            *COSTES_VENTA},
     "fact_pedidos": {"cliente_sk", "articulo_sk", "importe_bruto", "importe_neto_estimado",
                      "precio_unitario", "descuento_pct", "cantidad"},
+    "fact_prevision_demanda": {"periodo", "cliente_sk", "articulo_sk", "unidades_prevision", "importe_prevision",
+                               "unidades_cartera", "importe_cartera", "unidades_real", "importe_real",
+                               "unidades_anio_anterior", "importe_anio_anterior"},
     "fact_contabilidad": {"periodo", "importe_debe", "importe_haber", "importe_resultado",
                           "anio", "mes", "fecha"},
     "fact_presupuesto": {"periodo", "importe_presupuesto", "anio", "mes"},
@@ -139,7 +143,14 @@ def tabla_tmdl(nombre: str, df: pd.DataFrame) -> str:
         # Nombre corto para los ejes. Es una columna calculada: no está en el CSV.
         out += ["\tcolumn mes_corto = LEFT ( dim_fecha[nombre_mes], 3 )", "\t\tdataType: string",
                 f"\t\tlineageTag: {uid('col/dim_fecha/mes_corto')}", "\t\tsummarizeBy: none",
-                "\t\tsortByColumn: mes\n"]
+                "\t\tsortByColumn: mes\n",
+                # Mes con año, para ejes que cruzan de un año a otro.
+                "\tcolumn mes_anio = LEFT ( dim_fecha[nombre_mes], 3 ) & \" \" & RIGHT ( dim_fecha[anio], 2 )",
+                "\t\tdataType: string", f"\t\tlineageTag: {uid('col/dim_fecha/mes_anio')}",
+                "\t\tsummarizeBy: none", "\t\tsortByColumn: orden_mes\n",
+                "\tcolumn orden_mes = dim_fecha[anio] * 100 + dim_fecha[mes]", "\t\tdataType: int64",
+                "\t\tisHidden", "\t\tformatString: 0", f"\t\tlineageTag: {uid('col/dim_fecha/orden_mes')}",
+                "\t\tsummarizeBy: none\n"]
     paso, seleccion = "Encabezados", []
     if elegidas:
         paso = "Columnas"
@@ -159,6 +170,22 @@ def tabla_tmdl(nombre: str, df: pd.DataFrame) -> str:
         "\t\t\t\t    Tipos\n",
     ]
     return "\n".join(out)
+
+
+def futura(columna: str) -> str:
+    """Suma de una columna de la previsión, solo en los meses futuros."""
+    return (f"CALCULATE ( SUM ( fact_prevision_demanda[{columna}] ), "
+            "KEEPFILTERS ( fact_prevision_demanda[es_futura] = 1 ) )")
+
+
+def error_prevision(columna: str) -> str:
+    """Error absoluto por familia y mes, sobre la demanda real (WAPE), en los meses ya cerrados."""
+    return ("DIVIDE (\n\t\t\t\tSUMX (\n"
+            "\t\t\t\t\tSUMMARIZE (\n"
+            "\t\t\t\t\t\tCALCULATETABLE ( fact_prevision_demanda, KEEPFILTERS ( fact_prevision_demanda[es_futura] = 0 ) ),\n"
+            "\t\t\t\t\t\tdim_articulo[familia], fact_prevision_demanda[periodo]\n\t\t\t\t\t),\n"
+            f"\t\t\t\t\tABS ( CALCULATE ( SUM ( fact_prevision_demanda[{columna}] ) ) - [Demanda real] )\n"
+            "\t\t\t\t),\n\t\t\t\t[Demanda real]\n\t\t\t)")
 
 
 # ALL respeta la seguridad por filas: si el rol no ve la tabla, está vacía.
@@ -278,6 +305,31 @@ MEDIDAS = [
     # Conciliación: la chatarra del QMS son las piezas rechazadas en producción.
     ("Diferencia chatarra - rechazo",
      "SUM ( fact_no_conformidades[unidades_chatarra] ) - [Unidades rechazadas]", "#,0", "Control"),
+    # Previsión de demanda. La tabla trae 12 meses pasados, previstos con 3 meses de
+    # antelación para medir el error, y los 6 futuros. Real y previsión, en piezas.
+    ("Demanda prevista", "SUM ( fact_prevision_demanda[unidades_prevision] )", "#,0", "Previsión"),
+    ("Demanda real", "SUM ( fact_prevision_demanda[unidades_real] )", "#,0", "Previsión"),
+    ("Piezas previstas 6 meses", futura("unidades_prevision"), "#,0", "Previsión"),
+    ("Importe previsto 6 meses", futura("importe_prevision"), "#,0", "Previsión"),
+    ("Importe en cartera 6 meses", futura("importe_cartera"), "#,0", "Previsión"),
+    ("Importe por pedir 6 meses", "[Importe previsto 6 meses] - [Importe en cartera 6 meses]", "#,0", "Previsión"),
+    ("Cartera sobre previsión %", "DIVIDE ( [Importe en cartera 6 meses], [Importe previsto 6 meses] )",
+     "0.0%", "Previsión"),
+    ("Importe mismos meses año anterior", futura("importe_anio_anterior"), "#,0", "Previsión"),
+    ("Variación prevista %",
+     "DIVIDE ( [Importe previsto 6 meses] - [Importe mismos meses año anterior], [Importe mismos meses año anterior] )",
+     "0.0%", "Previsión"),
+    ("Error de previsión %", error_prevision("unidades_prevision"), "0.0%", "Previsión"),
+    ("Error repitiendo el año anterior %", error_prevision("unidades_anio_anterior"), "0.0%", "Previsión"),
+    # Positivo: se previó de más. Negativo: se quedó corta.
+    ("Sesgo de previsión %",
+     "VAR previsto = CALCULATE ( [Demanda prevista], KEEPFILTERS ( fact_prevision_demanda[es_futura] = 0 ) )\n"
+     "\t\t\tRETURN DIVIDE ( previsto - [Demanda real], [Demanda real] )", "0.0%", "Previsión"),
+    ("Real frente a lo previsto %",
+     "VAR previsto = CALCULATE ( SUM ( fact_prevision_demanda[importe_prevision] ), "
+     "KEEPFILTERS ( fact_prevision_demanda[es_futura] = 0 ) )\n"
+     "\t\t\tRETURN DIVIDE ( SUM ( fact_prevision_demanda[importe_real] ) - previsto, previsto )",
+     "0.0%", "Previsión"),
 ]
 
 # Comparación con el año anterior: (medida, forma). "pct" = variación en %,
@@ -358,8 +410,18 @@ def medidas_formato() -> list[tuple[str, str, str, str]]:
                 f"\"{neutro}\", v > 0, \"{verde}\", \"{rojo}\" )")
     out = [(f"Color {m}", color(m, VERDE, ROJO, AZUL_NOCHE), "", "Formato")
            for m in ("Desviación EBITDA", "Desviación favorable", "Variación ventas %")]
+    # Redondeadas como se ven: una variación de 0,0 % va en color neutro, no en rojo.
+    out += [(f"Color {m}", color(m, VERDE, ROJO, AZUL_NOCHE).replace(f"[{m}]", f"ROUND ( [{m}], 3 )"), "", "Formato")
+            for m in ("Variación prevista %", "Real frente a lo previsto %")]
     out.append(("Color Desviación EBITDA % en banda",
                 color("Desviación EBITDA %", VERDE_CLARO, ROJO_CLARO, SUAVE_CLARO), "", "Formato"))
+    out.append(("Previsto vs año anterior",
+                'IF ( NOT ISBLANK ( [Variación prevista %] ), '
+                'FORMAT ( ROUND ( [Variación prevista %], 3 ), "▲ 0.0%;▼ 0.0%;0.0%" ) & " vs año anterior" )',
+                "", "Formato"))
+    out.append(("Color Previsto vs año anterior",
+                color("Variación prevista %", VERDE_CLARO, ROJO_CLARO, SUAVE_CLARO).replace(
+                    "[Variación prevista %]", "ROUND ( [Variación prevista %], 3 )"), "", "Formato"))
     # Conciliaciones: por debajo de 1 € o 1 pieza se considera cuadrado (redondeo).
     for m in ("Diferencia contabilidad - ventas", "Diferencia coste producción - contabilidad",
               "Diferencia chatarra - rechazo"):
@@ -405,6 +467,7 @@ ROLES = {
         "fact_ventas": "FALSE ()",
         "fact_ventas_costes": "FALSE ()",
         "fact_pedidos": "FALSE ()",
+        "fact_prevision_demanda": "FALSE ()",
         "fact_contabilidad": "FALSE ()",
         "fact_presupuesto": "FALSE ()",
     },
@@ -480,6 +543,10 @@ RELACIONES = [
     ("fact_pedidos.cliente_sk", "dim_cliente.cliente_sk", True),
     ("fact_pedidos.articulo_sk", "dim_articulo.articulo_sk", True),
     ("fact_pedidos.planta_id", "dim_planta.planta_id", True),
+    ("fact_prevision_demanda.periodo", "dim_fecha.fecha", True),
+    ("fact_prevision_demanda.cliente_sk", "dim_cliente.cliente_sk", True),
+    ("fact_prevision_demanda.articulo_sk", "dim_articulo.articulo_sk", True),
+    ("fact_prevision_demanda.planta_id", "dim_planta.planta_id", True),
     ("fact_contabilidad.periodo", "dim_fecha.fecha", True),
     ("fact_contabilidad.cuenta", "dim_cuenta.cuenta", True),
     ("fact_contabilidad.centro_coste_id", "dim_centro_coste.centro_coste_id", True),

@@ -47,7 +47,7 @@ Un dominio es un conjunto de datos con un responsable común. Los nombres de per
 |---|---|---|---|---|
 | Clientes | `dim_cliente` | Dirección comercial | Administración de ventas | Implementado |
 | Artículos | `dim_articulo` | Dirección de operaciones | Ingeniería de producto | Implementado |
-| Ventas y pedidos | `fact_ventas`, `fact_pedidos`, `agg_margen_cliente_anio` | Dirección comercial | Administración de ventas | Implementado |
+| Ventas y pedidos | `fact_ventas`, `fact_pedidos`, `fact_prevision_demanda`, `agg_margen_cliente_anio` | Dirección comercial | Administración de ventas | Implementado |
 | Calendario y plantas | `dim_fecha`, `dim_planta` | Dirección financiera | Control de gestión | Implementado |
 | Finanzas | `dim_cuenta`, `dim_centro_coste`, `fact_contabilidad`, `fact_presupuesto`, `agg_real_vs_presupuesto`, `agg_pyg_mes` | Dirección financiera | Control de gestión | Implementado |
 | Calidad | `dim_defecto`, `fact_no_conformidades`, `fact_reclamaciones` | Dirección de calidad | Responsable de calidad de planta | Implementado |

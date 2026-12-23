@@ -51,6 +51,22 @@ relationship db3fb0ed-6776-5838-b53a-1969477ad4a6
 	fromColumn: fact_pedidos.planta_id
 	toColumn: dim_planta.planta_id
 
+relationship d7e9f429-64e6-591f-a53f-33ea39d4dc33
+	fromColumn: fact_prevision_demanda.periodo
+	toColumn: dim_fecha.fecha
+
+relationship 8974d1be-ca3e-5fc5-89ea-258edfea3a46
+	fromColumn: fact_prevision_demanda.cliente_sk
+	toColumn: dim_cliente.cliente_sk
+
+relationship 12d67e06-b2bb-591e-861b-f27587ed2bc4
+	fromColumn: fact_prevision_demanda.articulo_sk
+	toColumn: dim_articulo.articulo_sk
+
+relationship fa4620fe-d66c-5134-8dca-fa5e001c6552
+	fromColumn: fact_prevision_demanda.planta_id
+	toColumn: dim_planta.planta_id
+
 relationship ad20859b-362d-5716-af1f-d4dc5d2d74e7
 	fromColumn: fact_contabilidad.periodo
 	toColumn: dim_fecha.fecha

@@ -524,6 +524,59 @@ def main() -> int:
               all(0.01 <= r.pct <= 0.03 for r in kpi.values()),
               ", ".join(f"{a}: {kpi[a].pct:.2%}" for a in sorted(kpi)))
 
+    # ------------------------------------------------------------------ #
+    # Previsión de demanda
+    # ------------------------------------------------------------------ #
+    fpr = spark.table(f"{g}.fact_prevision_demanda")
+    prev = fpr.join(spark.table(f"{g}.dim_articulo").select("articulo_sk", "familia"), "articulo_sk").toPandas()
+    columnas_num = [c for c in prev.columns if c.startswith(("unidades_", "importe_"))]
+    prev[columnas_num] = prev[columnas_num].astype(float)
+    prev["m"] = pd.PeriodIndex(pd.to_datetime(prev.periodo), freq="M")
+    pasado, futuro = prev[prev.es_futura == 0], prev[prev.es_futura == 1]
+    comprueba("previsión · 12 meses pasados y 6 futuros, sin saltos",
+              pasado.m.nunique() == 12 and futuro.m.nunique() == 6
+              and prev.m.max() - prev.m.min() == pd.offsets.MonthEnd(17) and pasado.m.max() < futuro.m.min(),
+              f"{prev.m.min()} a {prev.m.max()}")
+    comprueba("previsión · una fila por mes, cliente y artículo, sin negativos",
+              not prev.duplicated(["m", "cliente_sk", "articulo_sk"]).any()
+              and (prev[columnas_num].fillna(0) >= 0).all().all(), f"{len(prev)} filas")
+    # Cálculo aparte en pandas. Cada mes se prevé solo con lo pedido hasta su corte.
+    ped = pd.read_csv(Path(args.limpio) / "pedidos.csv")
+    ped["pedido"] = pd.PeriodIndex(ped.fecha_pedido, freq="M")
+    ped["m"] = pd.PeriodIndex(ped.fecha_entrega_solicitada, freq="M")
+    dto = spark.table(f"{g}.fact_pedidos").select("pedido_id", "linea", "importe_neto_estimado").toPandas()
+    ped = ped.merge(dto, on=["pedido_id", "linea"])  # solo líneas que llegan a gold
+    ultimo, primero = pasado.m.max(), ped.pedido.min() + 2
+    por_mes = ped.groupby("m")[["cantidad", "importe_neto_estimado"]].sum()
+
+    def prevision_ref(mes) -> float:
+        corte = ultimo if mes > ultimo else mes - 3
+        euros = por_mes.importe_neto_estimado[primero:corte]
+        rel = [x / euros.iloc[max(0, i - 6):i + 6].mean() for i, x in enumerate(euros)]
+        ind = pd.Series(rel).groupby([m.month for m in euros.index]).mean()
+        previos = ped[(ped.m > corte - 12) & (ped.m <= corte)]
+        antelacion = (mes - corte).n
+        ya_pedido = (previos.pedido <= previos.m - antelacion)
+        resto = 1 - previos.cantidad[ya_pedido].sum() / previos.cantidad.sum()
+        cartera = ped[(ped.m == mes) & (ped.pedido <= corte)].cantidad.sum()
+        return cartera + previos.cantidad.sum() / 12 * ind[mes.month] / ind.mean() * resto
+
+    suma = prev.groupby("m")[columnas_num].sum()
+    dif = {m: abs(suma.unidades_prevision[m] - prevision_ref(m)) for m in suma.index}
+    comprueba("previsión · piezas previstas = cálculo aparte, mes a mes",
+              max(dif.values()) < 10, f"mayor diferencia {max(dif.values()):.2f} piezas (redondeo)")
+    comprueba("previsión · demanda real = pedidos por mes de entrega",
+              all(abs(suma.unidades_real[m] - por_mes.cantidad[m]) < 0.01 for m in pasado.m.unique()))
+    pendiente = ped[(ped.m > ultimo) & (ped.m <= ultimo + 6)].cantidad.sum()
+    comprueba("previsión · cartera = pedidos con entrega posterior al último mes cerrado",
+              abs(futuro.unidades_cartera.sum() - pendiente) < 0.01 and pasado.unidades_cartera.sum() == 0,
+              f"{pendiente:,.0f} piezas")
+    fam = pasado.groupby(["m", "familia"])[columnas_num].sum()
+    err, err_rep = (float((fam[c] - fam.unidades_real).abs().sum() / fam.unidades_real.sum())
+                    for c in ("unidades_prevision", "unidades_anio_anterior"))
+    comprueba("previsión · se equivoca menos que repetir el año anterior, por familia y mes",
+              err < err_rep, f"{err:.1%} frente a {err_rep:.1%}")
+
     # Idempotencia: repetir silver y gold no cambia el resultado.
     antes = (cli.count(), art.count(), {r[0] for r in cli.select("cliente_sk").collect()})
     filas_antes = {**silver2, **gold2}
