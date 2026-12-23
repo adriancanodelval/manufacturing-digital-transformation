@@ -1,0 +1,92 @@
+# Cierre mensual. El día 1 añade el mes terminado, quita los años que ya no se conservan,
+# actualiza el informe de Power BI y escribe el resumen y las incidencias.
+#
+# Se puede lanzar a mano desde la pestaña Actions:
+# - Sin escribir mes: hace el cierre del último mes terminado y lo publica.
+# - Con un mes (por ejemplo 2027-01): es un ensayo. Enseña el resultado y no guarda nada.
+name: Cierre mensual
+
+on:
+  schedule:
+    - cron: "17 5 1 * *"   # día 1 de cada mes, 5:17 UTC (6:17 en España en invierno, 7:17 en verano)
+  workflow_dispatch:
+    inputs:
+      mes:
+        description: "Mes para un ensayo, aaaa-mm. Vacío: cierre real del último mes"
+        required: false
+        default: ""
+
+permissions:
+  contents: write   # guardar los datos y los informes
+  issues: write     # abrir la incidencia
+
+concurrency:
+  group: cierre-mensual
+
+jobs:
+  cierre:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MES: ${{ inputs.mes }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main          # el informe de Power BI lee los datos de main
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: fabric/requirements.txt
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: pip install -r fabric/requirements.txt
+
+      - name: Hacer el cierre
+        run: python -m fabric.cierre.cierre_mensual ${MES:+--mes "$MES"}
+
+      - name: Enseñar el resultado
+        run: |
+          git add -A powerbi informes
+          git diff --cached --name-only --diff-filter=d -- informes | while read -r f; do
+            cat "$f" >> "$GITHUB_STEP_SUMMARY"
+          done
+          git diff --cached --stat
+
+      - name: Publicar en main y develop
+        if: inputs.mes == ''
+        id: publicar
+        run: |
+          if git diff --cached --quiet; then
+            echo "No hay cambios que publicar."
+            exit 0
+          fi
+          incidencias=$(git diff --cached --name-only --diff-filter=d -- 'informes/incidencias/20*.md' | tail -n 1)
+          mes=$(git diff --cached --name-only --diff-filter=d -- 'informes/resumen-mensual/20*.md' | tail -n 1 | xargs -r basename -s .md)
+          git config user.name "Adrian Cano"
+          git config user.email "150245059+adriancanodelval@users.noreply.github.com"
+          git commit -q -m "Cierre mensual ${mes}"
+          git push origin main
+          echo "incidencias=${incidencias}" >> "$GITHUB_OUTPUT"
+          git checkout -q develop
+          if git merge --no-edit main; then
+            git push origin develop
+          else
+            git merge --abort
+            echo "::warning::develop tiene cambios que chocan con el cierre. Abre una PR de main a develop."
+          fi
+
+      - name: Avisar con una incidencia
+        if: steps.publicar.outputs.incidencias != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FICHERO: ${{ steps.publicar.outputs.incidencias }}
+        run: |
+          titulo=$(git show "main:$FICHERO" | head -n 1 | sed 's/^# //')
+          enlace="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/$FICHERO"
+          git show "main:$FICHERO" | sed 1d | grep -v '^Contexto:' > /tmp/cuerpo.md
+          printf '\nGuardado en [%s](%s).\n' "$FICHERO" "$enlace" >> /tmp/cuerpo.md
+          gh issue create --title "$titulo" --body-file /tmp/cuerpo.md --assignee "$GITHUB_REPOSITORY_OWNER"

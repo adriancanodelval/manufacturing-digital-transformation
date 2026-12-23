@@ -30,6 +30,7 @@ flowchart LR
 | **Modelo semántico** | Una sola definición por indicador, la misma en todas las páginas |
 | **Permisos** | Cada comercial ve sus clientes, sin costes ni márgenes. Cada jefe de planta, su planta |
 | **Previsión de demanda** | Piezas e importe de los próximos seis meses, con los pedidos ya recibidos y el error medido |
+| **Automatización** | El día 1 de cada mes añade los datos nuevos, comprueba que cuadran, escribe el resumen y avisa si un indicador pasa su límite |
 | **Informe** | Dirección, comercial, previsión, finanzas, costes, calidad y control |
 
 ## Qué cuenta el informe
@@ -49,7 +50,7 @@ flowchart LR
 
 ## Tecnología
 
-Power BI (PBIP, TMDL y DAX) · PySpark · SQL · Python · Microsoft Fabric (diseño) · Git
+Power BI (PBIP, TMDL y DAX) · PySpark · SQL · Python · Microsoft Fabric (diseño) · Git y GitHub Actions
 
 ## Cómo verlo
 
@@ -65,6 +66,7 @@ Power BI (PBIP, TMDL y DAX) · PySpark · SQL · Python · Microsoft Fabric (dis
 | Arquitectura | [Arquitectura en Fabric](docs/02-arquitectura/arquitectura-fabric.md) |
 | Gobierno | [Gobierno del dato](docs/03-gobierno/gobierno-del-dato.md) · [Glosario de KPIs](docs/03-gobierno/glosario-kpis.md) · [Seguridad y accesos](docs/03-gobierno/seguridad-y-accesos.md) |
 | Informe | [Modelo semántico](docs/04-modelo-semantico/modelo-semantico.md) · [Diseño del dashboard](docs/04-modelo-semantico/dashboard.md) |
+| Automatización | [Cómo funciona](docs/05-automatizacion/automatizacion.md) · [Resúmenes e incidencias](informes/README.md) |
 | Datos | [Generador de datos sintéticos](data/synthetic/README.md) |
 
 ## Estado

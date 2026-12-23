@@ -176,7 +176,7 @@ Cada ejecución guarda en `silver.dq_resultados` cuántas filas revisó y cuánt
 Hace falta Python, Java y PySpark.
 
 ```bash
-pip install pyspark numpy pandas
+pip install -r fabric/requirements.txt
 python3 data/synthetic/generate.py --out /tmp/iac_err --seed 42
 python3 data/synthetic/generate.py --out /tmp/iac_clean --seed 42 --sin-errores
 python3 -m fabric.local.run_local --data /tmp/iac_err --limpio /tmp/iac_clean

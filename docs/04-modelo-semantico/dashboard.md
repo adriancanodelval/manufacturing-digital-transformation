@@ -67,4 +67,3 @@ Para probar cambios de datos antes de fusionarlos en `main`, se puede generar un
 
 - Abrir en Power BI Desktop las demás páginas con el diseño nuevo, incluida *Previsión de demanda*.
 - Probar los roles de seguridad con usuarios reales en el servicio de Power BI.
-- Seguridad a nivel de objeto para ocultar márgenes y costes a los comerciales, cuando se decida si pueden verlos.
