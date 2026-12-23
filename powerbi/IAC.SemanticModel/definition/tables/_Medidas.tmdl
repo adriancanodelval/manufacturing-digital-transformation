@@ -59,7 +59,7 @@ table _Medidas
 		lineageTag: 66047a91-e25c-5731-bdb3-15d91aa4ff96
 
 	measure 'Ventas netas año anterior' =
-			CALCULATE ( [Ventas netas], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [Ventas netas], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: #,0
 		displayFolder: Tiempo
 		lineageTag: c675c9f2-c21a-5347-8894-92979f6411ee
@@ -183,28 +183,29 @@ table _Medidas
 		lineageTag: 349691da-a02e-5a5f-ac64-7d8d4c2eb015
 
 	measure 'Reglas evaluadas' =
-			COUNTROWS ( fact_calidad_dato )
+			VAR ultima = MAX ( fact_calidad_dato[fecha_lote] )
+			RETURN CALCULATE ( COUNTROWS ( fact_calidad_dato ), fact_calidad_dato[fecha_lote] = ultima )
 		formatString: 0
 		displayFolder: Calidad del dato
 		lineageTag: 149135d9-a792-542f-aee2-eae266102ca9
 
 	measure 'Reglas con incidencias' =
-			COUNTROWS ( FILTER ( fact_calidad_dato, fact_calidad_dato[filas_afectadas] > 0 ) )
+			VAR ultima = MAX ( fact_calidad_dato[fecha_lote] )
+			RETURN CALCULATE ( COUNTROWS ( FILTER ( fact_calidad_dato, fact_calidad_dato[filas_afectadas] > 0 ) ), fact_calidad_dato[fecha_lote] = ultima )
 		formatString: 0
 		displayFolder: Calidad del dato
 		lineageTag: f4f9bb6d-e141-52ff-a99f-9d2cceb9345d
 
 	measure 'Filas afectadas' =
-			SUM ( fact_calidad_dato[filas_afectadas] )
+			VAR ultima = MAX ( fact_calidad_dato[fecha_lote] )
+			RETURN CALCULATE ( SUM ( fact_calidad_dato[filas_afectadas] ), fact_calidad_dato[fecha_lote] = ultima )
 		formatString: #,0
 		displayFolder: Calidad del dato
 		lineageTag: dbaea114-62e4-5684-a9c4-70bf592bf878
 
 	measure 'Filas en cuarentena' =
-			CALCULATE (
-				SUM ( fact_calidad_dato[filas_afectadas] ),
-				CONTAINSSTRING ( fact_calidad_dato[accion], "cuarentena" )
-			)
+			VAR ultima = MAX ( fact_calidad_dato[fecha_lote] )
+			RETURN CALCULATE ( SUM ( fact_calidad_dato[filas_afectadas] ), CONTAINSSTRING ( fact_calidad_dato[accion], "cuarentena" ), fact_calidad_dato[fecha_lote] = ultima )
 		formatString: #,0
 		displayFolder: Calidad del dato
 		lineageTag: 8fe0dc3b-034e-550d-8e9f-f630fa7476ff
@@ -527,7 +528,7 @@ table _Medidas
 		lineageTag: 8dec6445-16b0-595d-9981-267f1a9de13c
 
 	measure 'EBITDA real año anterior' =
-			CALCULATE ( [EBITDA real], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [EBITDA real], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: #,0
 		displayFolder: Tiempo
 		lineageTag: ce91fddc-9a88-55b2-9bc9-c48d50a5813a
@@ -556,7 +557,7 @@ table _Medidas
 		lineageTag: 0dcb868d-1e2b-5209-a4b6-1eed36d255ec
 
 	measure 'Ingresos real año anterior' =
-			CALCULATE ( [Ingresos real], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [Ingresos real], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: #,0
 		displayFolder: Tiempo
 		lineageTag: 60550c59-a21f-5910-9d6d-b085bd933104
@@ -585,7 +586,7 @@ table _Medidas
 		lineageTag: bcaae8eb-6464-5370-a9f1-e9602b04b8a1
 
 	measure 'Entrada de pedidos año anterior' =
-			CALCULATE ( [Entrada de pedidos], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [Entrada de pedidos], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: #,0
 		displayFolder: Tiempo
 		lineageTag: 7d423b71-5e78-56be-91dc-da6c119b1cac
@@ -614,7 +615,7 @@ table _Medidas
 		lineageTag: f01285e7-36e1-5218-a80d-5f23b69445b3
 
 	measure 'Unidades producidas año anterior' =
-			CALCULATE ( [Unidades producidas], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [Unidades producidas], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: #,0
 		displayFolder: Tiempo
 		lineageTag: c2c6fe28-83fc-54cd-b2cf-4708824740e7
@@ -643,7 +644,7 @@ table _Medidas
 		lineageTag: eac4dd4b-2218-5789-9adf-a7e29d90f617
 
 	measure 'Margen bruto % año anterior' =
-			CALCULATE ( [Margen bruto %], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [Margen bruto %], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: 0.0%
 		displayFolder: Tiempo
 		lineageTag: c92389d7-7b02-5667-932f-0d48e63c5724
@@ -672,7 +673,7 @@ table _Medidas
 		lineageTag: c3132698-de38-5f2b-b299-29819f5eecdf
 
 	measure 'EBITDA % real año anterior' =
-			CALCULATE ( [EBITDA % real], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [EBITDA % real], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: 0.0%
 		displayFolder: Tiempo
 		lineageTag: d37208de-68ef-534a-950f-737f1e1a39d4
@@ -701,7 +702,7 @@ table _Medidas
 		lineageTag: e225bdc1-0ac3-5650-b708-de3dc7416796
 
 	measure 'Peso exportación año anterior' =
-			CALCULATE ( [Peso exportación], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [Peso exportación], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: 0.0%
 		displayFolder: Tiempo
 		lineageTag: 93a4203b-45ee-5489-8f3d-9dd8cc89937e
@@ -730,7 +731,7 @@ table _Medidas
 		lineageTag: 1d287a3a-c679-53e0-89e0-d9e12dd3ed74
 
 	measure 'Margen de contribución % año anterior' =
-			CALCULATE ( [Margen de contribución %], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [Margen de contribución %], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: 0.0%
 		displayFolder: Tiempo
 		lineageTag: 42de8bfa-846a-5d11-923e-181d316ebf63
@@ -759,7 +760,7 @@ table _Medidas
 		lineageTag: d4391983-986e-590a-9781-379fdf5a32b6
 
 	measure 'Tasa de rechazo % año anterior' =
-			CALCULATE ( [Tasa de rechazo %], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [Tasa de rechazo %], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: 0.00%
 		displayFolder: Tiempo
 		lineageTag: 866a9560-30e7-533b-8765-86d6c0a7e3db
@@ -788,7 +789,7 @@ table _Medidas
 		lineageTag: 9a6252cc-8b41-54e3-add6-0b1dbfb0afbf
 
 	measure 'PPM de cliente año anterior' =
-			CALCULATE ( [PPM de cliente], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [PPM de cliente], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: #,0
 		displayFolder: Tiempo
 		lineageTag: 063caf5a-ae3c-5155-be92-9a6c607da555
@@ -817,7 +818,7 @@ table _Medidas
 		lineageTag: cffd5553-b35d-5ba7-a97c-1a5c6596f7f8
 
 	measure 'Reclamaciones año anterior' =
-			CALCULATE ( [Reclamaciones], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [Reclamaciones], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: #,0
 		displayFolder: Tiempo
 		lineageTag: 05f06d2f-a660-5868-89ed-c5babce563a6
@@ -846,7 +847,7 @@ table _Medidas
 		lineageTag: 820384e0-61a1-5dea-81ab-741cfd9e2626
 
 	measure 'Coste de no calidad año anterior' =
-			CALCULATE ( [Coste de no calidad], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [Coste de no calidad], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: #,0
 		displayFolder: Tiempo
 		lineageTag: 564cf06e-f6a3-50bc-8895-4ae153eae4c9
@@ -875,7 +876,7 @@ table _Medidas
 		lineageTag: 01d11414-16b6-5d6b-bee7-86a3fc0bd52b
 
 	measure 'Coste de no calidad % año anterior' =
-			CALCULATE ( [Coste de no calidad %], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+			CALCULATE ( [Coste de no calidad %], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 		formatString: 0.00%
 		displayFolder: Tiempo
 		lineageTag: d6355e82-d96e-57e1-a115-e472f35b4f2a

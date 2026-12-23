@@ -153,3 +153,80 @@ lote,fecha_lote,tabla,regla,accion,filas_revisadas,filas_afectadas,pct_afectado
 20260601000000,2026-06-01,ventas,importe_o_cantidad_nulo,enviada a cuarentena,10314,0,0E-14
 20260601000000,2026-06-01,ventas,signo_incoherente,enviada a cuarentena,10314,0,0E-14
 20260601000000,2026-06-01,ventas,tipo_doc_desconocido,enviada a cuarentena,10314,0,0E-14
+20270101000000,2027-01-01,asientos_contables,centro_coste_huerfano,enviada a cuarentena,1512,0,0E-14
+20270101000000,2027-01-01,asientos_contables,cuenta_huerfana,enviada a cuarentena,1512,0,0E-14
+20270101000000,2027-01-01,asientos_contables,fecha_invalida,enviada a cuarentena,1512,0,0E-14
+20270101000000,2027-01-01,asientos_contables,importe_negativo,enviada a cuarentena,1512,0,0E-14
+20270101000000,2027-01-01,asientos_contables,importe_nulo,enviada a cuarentena,1512,0,0E-14
+20270101000000,2027-01-01,asignacion_clientes,cliente_huerfano,enviada a cuarentena,123,1,0.81300813008130
+20270101000000,2027-01-01,asignacion_clientes,fila_duplicada,descartada,123,2,1.62601626016260
+20270101000000,2027-01-01,asignacion_clientes,formato_usuario,pasado a minúsculas sin espacios,123,3,2.43902439024390
+20270101000000,2027-01-01,asignacion_clientes,usuario_nulo,enviada a cuarentena,123,0,0E-14
+20270101000000,2027-01-01,asignacion_plantas,fila_duplicada,descartada,4,0,0E-14
+20270101000000,2027-01-01,asignacion_plantas,planta_huerfana,enviada a cuarentena,4,0,0E-14
+20270101000000,2027-01-01,asignacion_plantas,usuario_nulo,enviada a cuarentena,4,0,0E-14
+20270101000000,2027-01-01,dim_articulo,coste_cero,"coste puesto a nulo: se desconoce, no vale cero",400,4,1.00000000000000
+20270101000000,2027-01-01,dim_articulo,unidad_nula,sustituida por 'UD',400,6,1.50000000000000
+20270101000000,2027-01-01,dim_cliente,duplicado_logico,descartado; sus códigos apuntan al cliente que se conserva,62,2,3.22580645161290
+20270101000000,2027-01-01,dim_cliente,pais_nulo,sustituido por 'Desconocido',62,3,4.83870967741935
+20270101000000,2027-01-01,escandallos,anio_invalido,enviada a cuarentena,1204,0,0E-14
+20270101000000,2027-01-01,escandallos,articulo_huerfano,enviada a cuarentena,1204,0,0E-14
+20270101000000,2027-01-01,escandallos,componente_negativo,enviada a cuarentena,1204,2,0.16611295681063
+20270101000000,2027-01-01,escandallos,componente_nulo,enviada a cuarentena,1204,0,0E-14
+20270101000000,2027-01-01,escandallos,fila_duplicada,descartada,1204,2,0.16611295681063
+20270101000000,2027-01-01,no_conformidades,articulo_huerfano,enviada a cuarentena,6659,0,0E-14
+20270101000000,2027-01-01,no_conformidades,cierre_anterior,enviada a cuarentena,6659,0,0E-14
+20270101000000,2027-01-01,no_conformidades,cliente_distinto_del_pedido,enviada a cuarentena,6659,0,0E-14
+20270101000000,2027-01-01,no_conformidades,cliente_huerfano,enviada a cuarentena,6659,0,0E-14
+20270101000000,2027-01-01,no_conformidades,coste_invalido,enviada a cuarentena,6659,0,0E-14
+20270101000000,2027-01-01,no_conformidades,defecto_huerfano,enviada a cuarentena,6659,0,0E-14
+20270101000000,2027-01-01,no_conformidades,disposicion_desconocida,enviada a cuarentena,6659,0,0E-14
+20270101000000,2027-01-01,no_conformidades,fecha_invalida,enviada a cuarentena,6659,0,0E-14
+20270101000000,2027-01-01,no_conformidades,fila_duplicada,descartada,6659,6,0.09010361916204
+20270101000000,2027-01-01,no_conformidades,formato_defecto,pasado a mayúsculas sin espacios,6659,15,0.22525904790509
+20270101000000,2027-01-01,no_conformidades,formato_fecha,convertida a aaaa-mm-dd,6659,0,0E-14
+20270101000000,2027-01-01,no_conformidades,pedido_huerfano,enviada a cuarentena,6659,3,0.04505180958102
+20270101000000,2027-01-01,no_conformidades,planta_huerfana,enviada a cuarentena,6659,0,0E-14
+20270101000000,2027-01-01,no_conformidades,unidades_invalidas,enviada a cuarentena,6659,4,0.06006907944136
+20270101000000,2027-01-01,pedidos,articulo_huerfano,enviada a cuarentena,10596,0,0E-14
+20270101000000,2027-01-01,pedidos,cantidad_invalida,enviada a cuarentena,10596,31,0.29256323140808
+20270101000000,2027-01-01,pedidos,cliente_huerfano,enviada a cuarentena,10596,21,0.19818799546999
+20270101000000,2027-01-01,pedidos,fecha_invalida,enviada a cuarentena,10596,0,0E-14
+20270101000000,2027-01-01,pedidos,fila_duplicada,descartada,10627,31,0.29170979580314
+20270101000000,2027-01-01,pedidos,formato_fecha,convertida a aaaa-mm-dd,10627,52,0.48931965747624
+20270101000000,2027-01-01,pedidos,precio_invalido,enviada a cuarentena,10596,0,0E-14
+20270101000000,2027-01-01,presupuesto,centro_coste_huerfano,enviada a cuarentena,1512,0,0E-14
+20270101000000,2027-01-01,presupuesto,clave_duplicada,descartada,1512,0,0E-14
+20270101000000,2027-01-01,presupuesto,cuenta_huerfana,enviada a cuarentena,1512,0,0E-14
+20270101000000,2027-01-01,presupuesto,importe_nulo,enviada a cuarentena,1512,0,0E-14
+20270101000000,2027-01-01,presupuesto,periodo_invalido,enviada a cuarentena,1512,0,0E-14
+20270101000000,2027-01-01,produccion,articulo_huerfano,enviada a cuarentena,6024,2,0.03320053120850
+20270101000000,2027-01-01,produccion,fila_duplicada,descartada,6024,3,0.04980079681275
+20270101000000,2027-01-01,produccion,periodo_invalido,enviada a cuarentena,6024,0,0E-14
+20270101000000,2027-01-01,produccion,planta_huerfana,enviada a cuarentena,6024,0,0E-14
+20270101000000,2027-01-01,produccion,rechazo_mayor_que_produccion,enviada a cuarentena,6024,3,0.04980079681275
+20270101000000,2027-01-01,produccion,unidades_negativas,enviada a cuarentena,6024,0,0E-14
+20270101000000,2027-01-01,produccion,unidades_nulas,enviada a cuarentena,6024,0,0E-14
+20270101000000,2027-01-01,reclamaciones,articulo_huerfano,enviada a cuarentena,271,0,0E-14
+20270101000000,2027-01-01,reclamaciones,cierre_anterior,enviada a cuarentena,271,0,0E-14
+20270101000000,2027-01-01,reclamaciones,cliente_distinto_del_pedido,enviada a cuarentena,271,2,0.73800738007380
+20270101000000,2027-01-01,reclamaciones,cliente_huerfano,enviada a cuarentena,271,0,0E-14
+20270101000000,2027-01-01,reclamaciones,coste_invalido,enviada a cuarentena,271,0,0E-14
+20270101000000,2027-01-01,reclamaciones,defecto_huerfano,enviada a cuarentena,271,0,0E-14
+20270101000000,2027-01-01,reclamaciones,defectuosas_mayor_que_reclamadas,enviada a cuarentena,271,2,0.73800738007380
+20270101000000,2027-01-01,reclamaciones,estado_desconocido,enviada a cuarentena,271,0,0E-14
+20270101000000,2027-01-01,reclamaciones,fecha_invalida,enviada a cuarentena,271,0,0E-14
+20270101000000,2027-01-01,reclamaciones,fila_duplicada,descartada,271,3,1.10701107011070
+20270101000000,2027-01-01,reclamaciones,formato_defecto,pasado a mayúsculas sin espacios,271,0,0E-14
+20270101000000,2027-01-01,reclamaciones,formato_fecha,convertida a aaaa-mm-dd,271,6,2.21402214022140
+20270101000000,2027-01-01,reclamaciones,pedido_huerfano,enviada a cuarentena,271,2,0.73800738007380
+20270101000000,2027-01-01,reclamaciones,planta_huerfana,enviada a cuarentena,271,0,0E-14
+20270101000000,2027-01-01,reclamaciones,unidades_invalidas,enviada a cuarentena,271,0,0E-14
+20270101000000,2027-01-01,ventas,articulo_huerfano,enviada a cuarentena,10314,0,0E-14
+20270101000000,2027-01-01,ventas,cliente_huerfano,enviada a cuarentena,10314,0,0E-14
+20270101000000,2027-01-01,ventas,codigo_minusculas,pasado a mayúsculas,10344,51,0.49303944315545
+20270101000000,2027-01-01,ventas,fecha_invalida,enviada a cuarentena,10314,0,0E-14
+20270101000000,2027-01-01,ventas,fila_duplicada,descartada,10344,30,0.29002320185615
+20270101000000,2027-01-01,ventas,importe_o_cantidad_nulo,enviada a cuarentena,10314,0,0E-14
+20270101000000,2027-01-01,ventas,signo_incoherente,enviada a cuarentena,10314,0,0E-14
+20270101000000,2027-01-01,ventas,tipo_doc_desconocido,enviada a cuarentena,10314,0,0E-14

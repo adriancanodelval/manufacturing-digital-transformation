@@ -229,7 +229,7 @@ ALTO_BARRA = 52
 Y_FILTROS, ALTO_FILTROS = 58, 72           # menos alto recorta el desplegable en Desktop
 Y_BANDA, ALTO_BANDA = 138, 104
 Y0, Y_FIN = Y_BANDA + ALTO_BANDA + HUECO, 704   # inicio y final del contenido
-ANIO_INICIAL = 2026                       # año elegido al abrir el informe
+ANIO_INICIAL = 2026                       # año elegido al abrir el informe (lo fija escribe_informe)
 
 
 def _sin_caja() -> dict:
@@ -756,7 +756,7 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
         *cabecera("Calidad del dato", "Reglas de silver y filas en cuarentena"),
         *segmentadores([("seg_lote", "fact_calidad_dato", "fecha_lote", "Día de carga"),
                         ("seg_tabla", "fact_calidad_dato", "tabla", "Tabla")]),
-        *banda([_kpi("Reglas evaluadas", "lista", "en las cargas elegidas"),
+        *banda([_kpi("Reglas evaluadas", "lista", "en la última carga"),
                 _kpi("Reglas con incidencias", "alerta", "con alguna fila afectada"),
                 _kpi("Filas afectadas", "filtro", "corregidas o apartadas"),
                 _kpi("Filas en cuarentena", "reloj", "pendientes de revisar")]),
@@ -806,7 +806,9 @@ def _escribe(ruta: Path, contenido: dict) -> None:
     ruta.write_text(json.dumps(contenido, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
 
-def escribe_informe(informe: Path) -> None:
+def escribe_informe(informe: Path, anio_inicial: int) -> None:
+    global ANIO_INICIAL
+    ANIO_INICIAL = anio_inicial
     definicion = informe / "definition"
     # Se borran las páginas anteriores para no dejar visuales huérfanos.
     antiguas = definicion / "pages"

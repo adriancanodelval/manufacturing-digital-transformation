@@ -1,12 +1,12 @@
 cuenta,descripcion,grupo,signo,orden_grupo
-700,Ventas de productos,Ingresos,1,1
 600,Compras de materias primas,Aprovisionamientos,-1,2
-640,Sueldos y salarios,Personal,-1,3
-642,Seguridad social a cargo de la empresa,Personal,-1,3
-628,Suministros (energía),Otros gastos,-1,4
 621,Arrendamientos,Otros gastos,-1,4
 622,Reparaciones y mantenimiento,Otros gastos,-1,4
 623,Servicios de profesionales,Otros gastos,-1,4
+628,Suministros (energía),Otros gastos,-1,4
 631,Tributos,Otros gastos,-1,4
-681,Amortización del inmovilizado,Amortización,-1,5
+640,Sueldos y salarios,Personal,-1,3
+642,Seguridad social a cargo de la empresa,Personal,-1,3
 662,Gastos financieros,Financieros,-1,6
+681,Amortización del inmovilizado,Amortización,-1,5
+700,Ventas de productos,Ingresos,1,1

@@ -150,7 +150,12 @@ def tabla_tmdl(nombre: str, df: pd.DataFrame) -> str:
                 "\t\tsummarizeBy: none", "\t\tsortByColumn: orden_mes\n",
                 "\tcolumn orden_mes = dim_fecha[anio] * 100 + dim_fecha[mes]", "\t\tdataType: int64",
                 "\t\tisHidden", "\t\tformatString: 0", f"\t\tlineageTag: {uid('col/dim_fecha/orden_mes')}",
-                "\t\tsummarizeBy: none\n"]
+                "\t\tsummarizeBy: none\n",
+                # 1 hasta el final del último mes con ventas. Se calcula al cargar los datos,
+                # así que vale lo mismo para todos los roles.
+                "\tcolumn es_cerrado = IF ( dim_fecha[fecha] <= EOMONTH ( MAX ( fact_ventas[fecha_factura] ), 0 ), 1, 0 )",
+                "\t\tdataType: int64", "\t\tisHidden", "\t\tformatString: 0",
+                f"\t\tlineageTag: {uid('col/dim_fecha/es_cerrado')}", "\t\tsummarizeBy: none\n"]
     paso, seleccion = "Encabezados", []
     if elegidas:
         paso = "Columnas"
@@ -172,6 +177,12 @@ def tabla_tmdl(nombre: str, df: pd.DataFrame) -> str:
     return "\n".join(out)
 
 
+def ultima_carga(expresion: str) -> str:
+    """Cada carga revisa todos los datos: se cuenta solo la última de las elegidas."""
+    return ("VAR ultima = MAX ( fact_calidad_dato[fecha_lote] )\n"
+            f"\t\t\tRETURN CALCULATE ( {expresion}, fact_calidad_dato[fecha_lote] = ultima )")
+
+
 def futura(columna: str) -> str:
     """Suma de una columna de la previsión, solo en los meses futuros."""
     return (f"CALCULATE ( SUM ( fact_prevision_demanda[{columna}] ), "
@@ -191,6 +202,10 @@ def error_prevision(columna: str) -> str:
 # ALL respeta la seguridad por filas: si el rol no ve la tabla, está vacía.
 VE_COSTES = "NOT ISEMPTY ( ALL ( fact_ventas_costes ) )"
 
+# Con un año a medias, se compara solo con los mismos meses del año anterior.
+MISMOS_MESES = ("SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), "
+                "dim_fecha[es_cerrado] = 1 ) )")
+
 # (nombre, DAX, formato, carpeta)
 MEDIDAS = [
     ("Ventas netas", "SUM ( fact_ventas[importe_neto] )", "#,0", "Ventas"),
@@ -207,7 +222,7 @@ MEDIDAS = [
     ("Concentración top 10", "DIVIDE ( [Ventas top 10 clientes], [Ventas netas] )", "0.0%", "Ventas"),
     ("Ventas netas YTD", "TOTALYTD ( [Ventas netas], dim_fecha[fecha] )", "#,0", "Tiempo"),
     ("Ventas netas año anterior",
-     "CALCULATE ( [Ventas netas], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )", "#,0", "Tiempo"),
+     f"CALCULATE ( [Ventas netas], {MISMOS_MESES} )", "#,0", "Tiempo"),
     ("Variación ventas %",
      "IF ( HASONEVALUE ( dim_fecha[anio] ),\n"
      "\t\t\t\tDIVIDE ( [Ventas netas] - [Ventas netas año anterior], [Ventas netas año anterior] ) )",
@@ -245,12 +260,13 @@ MEDIDAS = [
      "#,0", "Finanzas"),
     ("Importe presupuesto",
      "IF ( ISINSCOPE ( dim_cuenta[grupo] ), SUM ( fact_presupuesto[importe_presupuesto] ) )", "#,0", "Finanzas"),
-    ("Reglas evaluadas", "COUNTROWS ( fact_calidad_dato )", "0", "Calidad del dato"),
+    ("Reglas evaluadas", ultima_carga("COUNTROWS ( fact_calidad_dato )"), "0", "Calidad del dato"),
     ("Reglas con incidencias",
-     "COUNTROWS ( FILTER ( fact_calidad_dato, fact_calidad_dato[filas_afectadas] > 0 ) )", "0", "Calidad del dato"),
-    ("Filas afectadas", "SUM ( fact_calidad_dato[filas_afectadas] )", "#,0", "Calidad del dato"),
+     ultima_carga("COUNTROWS ( FILTER ( fact_calidad_dato, fact_calidad_dato[filas_afectadas] > 0 ) )"), "0", "Calidad del dato"),
+    ("Filas afectadas", ultima_carga("SUM ( fact_calidad_dato[filas_afectadas] )"), "#,0", "Calidad del dato"),
     ("Filas en cuarentena",
-     'CALCULATE (\n\t\t\t\tSUM ( fact_calidad_dato[filas_afectadas] ),\n\t\t\t\tCONTAINSSTRING ( fact_calidad_dato[accion], "cuarentena" )\n\t\t\t)',
+     ultima_carga('SUM ( fact_calidad_dato[filas_afectadas] ), '
+                  'CONTAINSSTRING ( fact_calidad_dato[accion], "cuarentena" )'),
      "#,0", "Calidad del dato"),
     ("Diferencia contabilidad - ventas", "[Ingresos real] - [Ventas netas]", "#,0.00", "Control"),
     # Margen de contribución: ventas menos el coste variable del escandallo.
@@ -372,7 +388,7 @@ def medidas_comparativas() -> list[tuple[str, str, str, str]]:
             var = "Variación ventas %"  # ya existía con este nombre
         else:
             fmt_ant = next(f for n, _, f, _ in MEDIDAS if n == m)
-            out.append((anterior, f"CALCULATE ( [{m}], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )",
+            out.append((anterior, f"CALCULATE ( [{m}], {MISMOS_MESES} )",
                         fmt_ant, "Tiempo"))
             if forma == "pct":
                 out.append((var, f"IF ( {HAY_ANIO_ANTERIOR}, DIVIDE ( [{m}] - [{anterior}], ABS ( [{anterior}] ) ) )",
@@ -595,7 +611,16 @@ def exportar_gold(gold: Path, destino: Path) -> None:
                 df[c] = pd.to_datetime(df[c]).dt.strftime("%Y-%m-%d")
             elif df[c].dtype == object and df[c].map(lambda x: hasattr(x, "isoformat")).any():
                 df[c] = df[c].map(lambda x: x.isoformat() if hasattr(x, "isoformat") else x)
+        # Orden y decimales fijos: así, en Git, cada carga solo enseña las filas que cambian.
+        df = df.round(6)
+        df = df.sort_values(list(df.columns), kind="stable")
         df.to_csv(destino / f"{tabla}.csv", index=False, encoding="utf-8")
+
+
+def anio_inicial(datos: Path) -> int:
+    """Año con el que se abre el informe: el último con al menos tres meses de ventas."""
+    ultimo = pd.Period(pd.read_csv(datos / "fact_ventas.csv", usecols=["fecha_factura"]).fecha_factura.max(), freq="M")
+    return ultimo.year if ultimo.month >= 3 else ultimo.year - 1
 
 
 def main() -> None:
@@ -643,7 +668,7 @@ def main() -> None:
     for nombre, filtros in ROLES.items():
         escribe(modelo / "definition" / "roles" / f"{nombre}.tmdl", rol_tmdl(nombre, filtros))
 
-    escribe_informe(informe)
+    escribe_informe(informe, anio_inicial(datos))
     print("Proyecto escrito en", raiz)
 
 

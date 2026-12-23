@@ -13,13 +13,14 @@ python3 generate.py --out output --seed 42
 |---|---|
 | `--out` | Carpeta de salida. Por defecto `output`, que está ignorada por Git. |
 | `--seed` | Semilla. Con la misma semilla el resultado es idéntico. |
+| `--hasta` | Último mes con datos, por ejemplo `2027-01`. Por defecto, diciembre de 2026. Los meses anteriores no cambian. |
 | `--sin-errores` | Genera datos limpios, sin errores de calidad inyectados. |
 
 ## Tablas generadas
 
 | Fichero | Contenido | Filas aprox. |
 |---|---|---|
-| `dim_fecha` | Calendario de diciembre de 2023 a diciembre de 2027: un año más que los datos, para la previsión | 1.492 |
+| `dim_fecha` | Calendario de diciembre de 2023 a diciembre de 2027: llega más allá de los datos, para la previsión | 1.492 |
 | `dim_planta` | Logroño y Calahorra | 2 |
 | `dim_centro_coste` | Diez centros de coste | 10 |
 | `dim_cuenta` | Cuentas contables simplificadas | 11 |
