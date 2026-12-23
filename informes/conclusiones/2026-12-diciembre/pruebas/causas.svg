@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 196" width="860" height="196" font-family="Segoe UI, Arial, sans-serif" font-size="14">
+<rect width="860" height="196" fill="#FFFFFF"/>
+<text x="16" y="28" font-size="16" font-weight="600" fill="#13293D">Efecto de cada causa en el EBITDA</text>
+<text x="178" y="69" text-anchor="end" fill="#64748B">Ingresos</text>
+<rect x="409.3" y="54" width="115.7" height="22" rx="3" fill="#D64545"/>
+<text x="401.3" y="69" text-anchor="end" fill="#334155">−190.901 €</text>
+<text x="178" y="103" text-anchor="end" fill="#64748B">Aprovisionamientos</text>
+<rect x="285.0" y="88" width="240.0" height="22" rx="3" fill="#D64545"/>
+<text x="277.0" y="103" text-anchor="end" fill="#334155">−395.921 €</text>
+<text x="178" y="137" text-anchor="end" fill="#64748B">Personal</text>
+<rect x="525.0" y="122" width="3.5" height="22" rx="3" fill="#22A06B"/>
+<text x="536.5" y="137" text-anchor="start" fill="#334155">+5.757 €</text>
+<text x="178" y="171" text-anchor="end" fill="#64748B">Otros gastos</text>
+<rect x="504.3" y="156" width="20.7" height="22" rx="3" fill="#D64545"/>
+<text x="496.3" y="171" text-anchor="end" fill="#334155">−34.123 €</text>
+</svg>

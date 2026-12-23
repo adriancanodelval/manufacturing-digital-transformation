@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 162" width="860" height="162" font-family="Segoe UI, Arial, sans-serif" font-size="14">
+<rect width="860" height="162" fill="#FFFFFF"/>
+<text x="16" y="28" font-size="16" font-weight="600" fill="#13293D">Efecto de cada decisión</text>
+<text x="178" y="69" text-anchor="end" fill="#64748B">Materia prima</text>
+<rect x="190.0" y="54" width="480.0" height="22" rx="3" fill="#1F6FB2"/>
+<text x="678.0" y="69" text-anchor="start" fill="#334155">264.451 €</text>
+<text x="178" y="103" text-anchor="end" fill="#64748B">Rechazo</text>
+<rect x="190.0" y="88" width="69.9" height="22" rx="3" fill="#1F6FB2"/>
+<text x="267.9" y="103" text-anchor="start" fill="#334155">38.511 €</text>
+<text x="178" y="137" text-anchor="end" fill="#64748B">Precios</text>
+<rect x="190.0" y="122" width="119.5" height="22" rx="3" fill="#1F6FB2"/>
+<text x="317.5" y="137" text-anchor="start" fill="#334155">65.823 €</text>
+</svg>

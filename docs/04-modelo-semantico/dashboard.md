@@ -13,6 +13,7 @@ Dirección, finanzas, operaciones y calidad. Responde a cinco preguntas: cómo v
 | Página | Filtros | Qué muestra |
 |---|---|---|
 | Resumen ejecutivo | Año, planta, segmento | Ventas netas, margen bruto, EBITDA, EBITDA %, entrada de pedidos y desviación del EBITDA. Ventas por mes frente al año anterior, por país y por planta. EBITDA real y presupuesto por mes. Margen por familia |
+| Conclusiones | Año | Desviación del EBITDA y valor en euros de tres decisiones: materia prima, rechazo y precios. Cascada con las causas, sobrecoste de la materia prima por mes, rechazo por planta y familia, y clientes con margen bajo |
 | Comercial | Año, segmento, planta | Ventas, peso de exportación, concentración en los 10 mayores clientes y book-to-bill. Pedidos y ventas por mes, ventas por segmento, país y familia, y tabla de clientes con su variación |
 | Previsión de demanda | Planta, segmento, familia | Importe y piezas previstos a 6 meses, cartera ya pedida, error de la previsión y error de repetir el año anterior. Demanda real y prevista por mes, importe en cartera y por pedir, y tablas de clientes y de familias con su variación y su desvío |
 | Finanzas | Año, centro de coste | Ingresos, EBITDA real y presupuesto, desviación en euros y en porcentaje. EBITDA por mes, cascada con la desviación por grupo de cuentas, cuenta de resultados y desviación del EBITDA por mes |
@@ -65,5 +66,5 @@ Para probar cambios de datos antes de fusionarlos en `main`, se puede generar un
 
 ## Pendiente
 
-- Abrir en Power BI Desktop las demás páginas con el diseño nuevo, incluida *Previsión de demanda*.
+- Abrir en Power BI Desktop las demás páginas con el diseño nuevo, incluidas *Previsión de demanda* y *Conclusiones*.
 - Probar los roles de seguridad con usuarios reales en el servicio de Power BI.
