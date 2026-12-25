@@ -40,7 +40,8 @@ RUTA_DATOS = ("https://raw.githubusercontent.com/adriancanodelval/"
               "manufacturing-digital-transformation/main/powerbi/datos")
 # Tabla de silver y columna con el mes de cada fila, para medir la cuarentena del mes.
 TABLAS_MES = {"ventas": "fecha_factura", "pedidos": "fecha_pedido", "asientos": "fecha",
-              "no_conformidades": "fecha_deteccion", "reclamaciones": "fecha_reclamacion"}
+              "no_conformidades": "fecha_deteccion", "reclamaciones": "fecha_reclamacion",
+              "compras": "fecha_recepcion"}
 
 
 def guarda_csv(tablas: dict[str, pd.DataFrame], carpeta: Path) -> str:
@@ -114,6 +115,11 @@ def comprueba(nuevos: Path, publicados: Path, mes: pd.Period) -> list[str]:
     rechazo = suma(nuevos, "fact_produccion", "periodo", "unidades_rechazadas")
     if fallan := distintos(chatarra, rechazo, 0):
         problemas.append(f"Chatarra y rechazo de producción no cuadran: {fallan}")
+
+    compras = suma(nuevos, "fact_compras", "fecha_recepcion", "importe")
+    materia = -suma(nuevos, "fact_contabilidad", "periodo", "importe_resultado", "cuenta in ('600', 600)")
+    if fallan := distintos(compras, materia, 0.05):
+        problemas.append(f"Compras y contabilidad no cuadran: {fallan}")
 
     futura = pd.read_csv(nuevos / "fact_prevision_demanda.csv").query("es_futura == 1").periodo
     if (futura.min()[:7], futura.max()[:7]) != (str(mes + 1), str(mes + 6)):

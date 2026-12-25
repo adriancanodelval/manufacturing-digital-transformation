@@ -1,0 +1,115 @@
+table fact_compras
+	lineageTag: cfef5fbb-4393-5309-a385-c839f222daf5
+
+	column compra_id
+		dataType: string
+		lineageTag: aa62e4be-d529-5f3f-a838-00383133dc18
+		summarizeBy: none
+		sourceColumn: compra_id
+
+	column fecha_pedido
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: b7bddd77-c892-5346-87a6-077a846cb4f4
+		summarizeBy: none
+		sourceColumn: fecha_pedido
+
+	column fecha_prevista
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: f7a8f2cb-ad61-57de-b5b1-24dadd236636
+		summarizeBy: none
+		sourceColumn: fecha_prevista
+
+	column fecha_recepcion
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: e2a3d527-44c0-5f73-b4e2-a8ec27667663
+		summarizeBy: none
+		sourceColumn: fecha_recepcion
+
+	column proveedor_id
+		dataType: string
+		isHidden
+		lineageTag: 22ea8dfa-4243-59e2-96a1-f4af82873a9d
+		summarizeBy: none
+		sourceColumn: proveedor_id
+
+	column material_id
+		dataType: string
+		isHidden
+		lineageTag: 0e3cc7e4-c03e-59a1-9b22-c03b50f82473
+		summarizeBy: none
+		sourceColumn: material_id
+
+	column planta_id
+		dataType: string
+		lineageTag: 9e164dde-54d6-5670-8a9f-c47c721405a7
+		summarizeBy: none
+		sourceColumn: planta_id
+
+	column cantidad_kg
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: ccc28969-cce0-50fc-9c77-de1ad5cb758b
+		summarizeBy: none
+		sourceColumn: cantidad_kg
+
+	column precio_kg
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: e8ef2b58-ea13-5ec4-a03c-58e0415273a8
+		summarizeBy: none
+		sourceColumn: precio_kg
+
+	column precio_estandar
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 8d2c1699-80d0-5f5e-a356-4aa930e503b6
+		summarizeBy: none
+		sourceColumn: precio_estandar
+
+	column importe
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 17ddcfa1-3b8d-560c-a4bf-a372b1d5d2d9
+		summarizeBy: none
+		sourceColumn: importe
+
+	column importe_estandar
+		dataType: double
+		formatString: #,0.00
+		isHidden
+		lineageTag: 94cd864f-fd16-5a38-b400-590599380333
+		summarizeBy: none
+		sourceColumn: importe_estandar
+
+	column plazo_dias
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 4d5515b3-9626-5468-8589-aa07e3b8f12e
+		summarizeBy: none
+		sourceColumn: plazo_dias
+
+	column a_tiempo
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 9ca3d5f0-331a-5372-bcf7-463db6ca017b
+		summarizeBy: none
+		sourceColumn: a_tiempo
+
+	partition fact_compras = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "fact_compras.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"compra_id", type text}, {"fecha_pedido", type date}, {"fecha_prevista", type date}, {"fecha_recepcion", type date}, {"proveedor_id", type text}, {"material_id", type text}, {"planta_id", type text}, {"cantidad_kg", type number}, {"precio_kg", type number}, {"precio_estandar", type number}, {"importe", type number}, {"importe_estandar", type number}, {"plazo_dias", Int64.Type}, {"a_tiempo", Int64.Type}}, "en-US")
+				in
+				    Tipos

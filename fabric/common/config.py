@@ -52,4 +52,6 @@ TABLAS_FASE2 = ["pedidos", "dim_cuenta", "dim_centro_coste",
 TABLAS_COSTES = ["escandallos", "produccion", "asignacion_clientes", "asignacion_plantas"]
 # Fase 3, calidad (QMS): catálogo de defectos, no conformidades y reclamaciones.
 TABLAS_CALIDAD = ["dim_defecto", "no_conformidades", "reclamaciones"]
-TABLAS_BRONZE = TABLAS_FASE1 + TABLAS_FASE2 + TABLAS_COSTES + TABLAS_CALIDAD
+# Compras de materia prima: maestros, precio estándar y entregas recibidas.
+TABLAS_COMPRAS = ["dim_proveedor", "dim_material", "precios_estandar", "compras"]
+TABLAS_BRONZE = TABLAS_FASE1 + TABLAS_FASE2 + TABLAS_COSTES + TABLAS_CALIDAD + TABLAS_COMPRAS

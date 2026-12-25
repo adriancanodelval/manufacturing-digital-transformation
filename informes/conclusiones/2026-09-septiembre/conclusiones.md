@@ -25,7 +25,16 @@ En *Ingresos* está lo que se pierde o se gana por la diferencia de ventas. En c
 
 La materia prima ha costado 576.599 € más que el estándar (+2,5 %). En los mismos meses del año anterior la diferencia fue del +1,0 %.
 
-**Qué hacer:** Renegociar los contratos de materia prima y volver al nivel del año anterior.
+- **Precio:** +144.869 €. Lo que se paga de más o de menos por kilo.
+- **Consumo:** +431.730 €. Los kilos que se gastan de más. Incluye el material de las piezas rechazadas.
+
+Lo que empeora frente al año anterior es sobre todo el precio: el precio pasa del −0,6 % al +0,6 % y el consumo, del +1,6 % al +1,9 %.
+
+El material que más encarece la compra: chapa de acero laminada en frío (+104.643 €). El proveedor: Laminados Ternia (+101.424 €).
+
+![Precio y consumo](pruebas/materia-prima.svg)
+
+**Qué hacer:** Renegociar la compra de chapa de acero laminada en frío, empezando por Laminados Ternia, o repartirla entre más proveedores.
 
 ### 2. Bajar el rechazo de Calahorra al nivel de Logroño
 
@@ -50,9 +59,11 @@ Calahorra rechaza el 1,97 % de lo que fabrica y Logroño, el 1,20 %. Los defecto
 |---|---|---|
 | La suma de las causas es la desviación del EBITDA | 0,00 € | Cuadra |
 | Las ventas coinciden con la contabilidad | 0,00 € | Cuadra |
+| Las compras coinciden con la contabilidad | 0,00 € | Cuadra |
+| Precio y consumo suman el sobrecoste de materia prima | 0,00 € | Cuadra |
 | La chatarra coincide con las piezas rechazadas | 0 piezas | Cuadra |
 
-Las tablas de donde sale cada cifra están en [`pruebas/`](pruebas/): [causas](pruebas/causas.csv), [materia prima](pruebas/materia-prima.csv), [rechazo](pruebas/rechazo.csv) y [precios](pruebas/precios.csv).
+Las tablas de donde sale cada cifra están en [`pruebas/`](pruebas/): [causas](pruebas/causas.csv), [materia prima](pruebas/materia-prima.csv), [compras por material](pruebas/compras-material.csv), [compras por proveedor](pruebas/compras-proveedor.csv), [rechazo](pruebas/rechazo.csv) y [precios](pruebas/precios.csv).
 
 Los efectos son estimaciones: suponen que cada objetivo se cumple entero y que los clientes compran lo mismo.
 

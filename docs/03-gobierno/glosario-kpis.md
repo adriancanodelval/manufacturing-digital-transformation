@@ -51,6 +51,16 @@ Empresa: Industrial Automotive Components, S.A. (IAC). Es el producto principal 
 | EBITDA % | Resultado antes de intereses, impuestos y amortización sobre ventas | (Ventas − aprovisionamientos − personal − otros gastos) ÷ ventas | `agg_pyg_mes` | Dirección financiera | Implementado |
 | Días de cierre | Días laborables entre fin de mes y cierre contable | Fecha de cierre − último día del mes | Calendario de cierre | Dirección financiera | Pendiente (fase 1) |
 
+### Compras
+
+| KPI | Definición | Fórmula | Fuente | Propietario | Estado |
+|---|---|---|---|---|---|
+| Sobrecoste por precio | Lo que se paga de más o de menos por los kilos comprados | Importe − kilos × precio estándar del año | `fact_compras` | Dirección de compras | Implementado |
+| Sobrecoste por consumo | Kilos gastados de más frente a los que llevan las piezas buenas, a precio estándar | Compras a precio estándar − estándar de materia prima de la producción | `fact_compras`, `fact_produccion` | Dirección de operaciones | Implementado |
+| Entregas a tiempo | Entregas recibidas en la fecha prevista o antes | Entregas a tiempo ÷ entregas | `fact_compras` | Dirección de compras | Implementado |
+
+Los dos primeros suman el sobrecoste de la materia prima. El consumo incluye el material de las piezas rechazadas y solo se mide para toda la empresa.
+
 ### Calidad y operaciones
 
 | KPI | Definición | Fórmula | Fuente | Propietario | Estado |
@@ -100,3 +110,4 @@ El EBITDA no incluye amortización ni gastos financieros, que se muestran aparte
 | 0.2 | 2026-12-19 | Margen de contribución, coste por pieza, desviación de coste y tasa de rechazo implementados. La mano de obra directa se trata como coste variable, a validar con finanzas |
 | 0.3 | 2026-12-22 | PPM de cliente y coste de no calidad implementados. Criterios de reclamaciones abiertas y rechazadas, a validar con calidad |
 | 0.4 | 2026-12-22 | Demanda prevista y error de previsión implementados. Propietario y horizonte, a validar con comercial y operaciones |
+| 0.5 | 2026-12-25 | Sobrecoste de materia prima por precio y por consumo, y entregas a tiempo. Propietarios, a validar |

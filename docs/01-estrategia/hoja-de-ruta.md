@@ -61,7 +61,9 @@ Pasar de una madurez media de **1,8 a 3,6** en 18 meses, con una plataforma de d
 - Integración de QMS: no conformidades y reclamaciones ligadas a pedido y cliente.
 - **Coste de no calidad** en euros dentro del informe de margen.
 
-  > Avance (2026-12-22): no conformidades, reclamaciones, PPM y coste de no calidad hechos con datos sintéticos. Previsión de demanda a 6 meses por cliente y referencia, con su error medido. Faltan los indicadores de compras.
+  > Avance (2026-12-22): no conformidades, reclamaciones, PPM y coste de no calidad hechos con datos sintéticos. Previsión de demanda a 6 meses por cliente y referencia, con su error medido.
+  >
+  > Avance (2026-12-25): indicadores de compras de materia prima con datos sintéticos: precio frente al estándar, consumo, entregas a tiempo y concentración de proveedores. Falta la planificación: qué comprar y cuándo.
 
 - Primeros indicadores de planificación de compras.
 

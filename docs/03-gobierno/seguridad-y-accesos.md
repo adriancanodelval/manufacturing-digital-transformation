@@ -46,6 +46,7 @@ L = lectura. LR = lectura con filtro por filas. — = sin acceso.
 | Finanzas y presupuesto | L | L | — | — | — | — |
 | Calidad | L | L | — | LR (su planta) | L | — |
 | Producción | L | L | — | LR (su planta) | L | — |
+| Compras y precios de proveedor | L | L | — | — | — | — |
 | Personas | L (agregado) | — | — | — | — | L |
 
 ## 5. Seguridad por filas y por columnas

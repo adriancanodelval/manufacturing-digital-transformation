@@ -13,8 +13,8 @@ Qué prueba:
    estables, y que cada venta enlaza con la versión vigente en su fecha.
    Sobre el lote 2 se comprueban también pedidos, contabilidad, presupuesto,
    escandallos, producción, coste por pieza, tablas de seguridad, no
-   conformidades, reclamaciones, PPM y coste de no calidad.
-3. Lote 3: filas malas a propósito en contabilidad, presupuesto y calidad.
+   conformidades, reclamaciones, PPM, coste de no calidad y compras.
+3. Lote 3: filas malas a propósito en contabilidad, presupuesto, calidad y compras.
 """
 from __future__ import annotations
 
@@ -145,6 +145,7 @@ def main() -> int:
         "asignacion_plantas": spark.table(f"{cfg_ref.silver}.asignacion_plantas").count(),
         "no_conformidades": spark.table(f"{cfg_ref.silver}.no_conformidades").count(),
         "reclamaciones": spark.table(f"{cfg_ref.silver}.reclamaciones").count(),
+        "compras": spark.table(f"{cfg_ref.silver}.compras").count(),
     }
     spark.stop()
 
@@ -525,6 +526,54 @@ def main() -> int:
               ", ".join(f"{a}: {kpi[a].pct:.2%}" for a in sorted(kpi)))
 
     # ------------------------------------------------------------------ #
+    # Compras: precio y consumo de la materia prima
+    # ------------------------------------------------------------------ #
+    comprueba("compras · silver: igual que la referencia", silver2["compras"] == ref["compras"],
+              f"{silver2['compras']} vs {ref['compras']}")
+    malas = {t: inyectados("compras", t) for t in
+             ("cantidad_invalida", "importe_incoherente", "proveedor_huerfano")}
+    motivos = {r[0]: r[1] for r in spark.table(f"{s}.cuarentena_compras").groupBy("_motivo").count().collect()}
+    comprueba("compras · cuarentena: cada fila mala en su motivo", min(malas.values()) > 0 and motivos == malas,
+              str(motivos))
+    for regla in ("fila_duplicada", "formato_fecha", "formato_material"):
+        comprueba(f"calidad: compras.{regla} detectado",
+                  dq2.get(("compras", regla), 0) == inyectados("compras", regla) > 0,
+                  f"inyectados {inyectados('compras', regla)}, detectados {dq2.get(('compras', regla), 0)}")
+    comprueba("compras · gold: el hecho no pierde ni duplica entregas",
+              gold2["fact_compras"] == silver2["compras"], str(gold2["fact_compras"]))
+    cuadre_com = spark.sql(f"""
+        SELECT COUNT(*) AS filas, SUM(CASE WHEN ABS(k.imp - c.imp) > 0.01 THEN 1 ELSE 0 END) AS descuadres
+        FROM (SELECT date_format(fecha_recepcion, 'yyyy-MM') AS m, planta_id, SUM(importe) AS imp
+              FROM {g}.fact_compras GROUP BY 1, 2) k
+        FULL JOIN (SELECT date_format(fecha, 'yyyy-MM') AS m, planta_id, SUM(importe_debe - importe_haber) AS imp
+              FROM {g}.fact_contabilidad WHERE cuenta = '600' GROUP BY 1, 2) c
+          ON c.m = k.m AND c.planta_id = k.planta_id""").first()
+    comprueba("compras · cuadre: compras = cuenta 600, por mes y planta",
+              cuadre_com.filas == 72 and cuadre_com.descuadres == 0,
+              f"{cuadre_com.filas} parejas, {cuadre_com.descuadres} descuadres")
+    # Cálculo aparte sobre los CSV limpios: precio y consumo suman el sobrecoste.
+    com_ref = pd.read_csv(Path(args.limpio) / "compras.csv").assign(
+        anio=lambda d: d.fecha_recepcion.str[:4].astype(int)).merge(
+        pd.read_csv(Path(args.limpio) / "precios_estandar.csv"), on=["anio", "material_id"])
+    precio_ref = ((com_ref.precio_kg - com_ref.precio_estandar) * com_ref.cantidad_kg).groupby(com_ref.anio).sum()
+    reparto = {r.anio: r for r in spark.sql(f"""
+        SELECT c.anio, c.precio, c.estandar - p.estandar AS consumo, p.sobrecoste, p.estandar AS base
+        FROM (SELECT YEAR(fecha_recepcion) AS anio, SUM(importe - importe_estandar) AS precio,
+                     SUM(importe_estandar) AS estandar FROM {g}.fact_compras GROUP BY 1) c
+        JOIN (SELECT anio, SUM(estandar_materia_prima) AS estandar,
+                     SUM(real_materia_prima - estandar_materia_prima) AS sobrecoste
+              FROM {g}.fact_produccion GROUP BY 1) p ON p.anio = c.anio""").collect()}
+    comprueba("compras · desviación por precio = cálculo aparte, por año",
+              len(reparto) == 3 and all(abs(reparto[a].precio - precio_ref[a]) < 5 for a in reparto),
+              ", ".join(f"{a}: {reparto[a].precio:,.0f} €" for a in sorted(reparto)))
+    comprueba("compras · precio + consumo = sobrecoste de materia prima, por año",
+              all(abs(r.precio + r.consumo - r.sobrecoste) < 0.5 for r in reparto.values()),
+              ", ".join(f"{a}: {reparto[a].sobrecoste:,.0f} €" for a in sorted(reparto)))
+    comprueba("compras · el consumo de más está entre el 1 % y el 2 % (el rechazo de las plantas)",
+              all(0.01 <= r.consumo / r.base <= 0.02 for r in reparto.values()),
+              ", ".join(f"{a}: {reparto[a].consumo / reparto[a].base:.2%}" for a in sorted(reparto)))
+
+    # ------------------------------------------------------------------ #
     # Previsión de demanda
     # ------------------------------------------------------------------ #
     fpr = spark.table(f"{g}.fact_prevision_demanda")
@@ -601,7 +650,7 @@ def main() -> int:
 
 
     # ------------------------------------------------------------------ #
-    # Lote 3: filas malas a propósito en contabilidad, presupuesto y calidad
+    # Lote 3: filas malas a propósito en contabilidad, presupuesto, calidad y compras
     # ------------------------------------------------------------------ #
     dir_lote3 = trabajo / "lote3"
     shutil.rmtree(dir_lote3, ignore_errors=True)
@@ -649,6 +698,13 @@ def main() -> int:
             ("unidades_invalidas", {"unidades_reclamadas": "0"}),
             ("coste_invalido", {"cargo_cliente": ""}),
             ("estado_desconocido", {"estado": "PERDIDA"})]),
+        "compras": con_filas_malas("compras", [
+            ("fecha_invalida", {"fecha_recepcion": "2026-13-45"}),
+            ("recepcion_anterior_al_pedido", {"fecha_pedido": "2030-01-01"}),
+            ("precio_invalido", {"precio_kg": "-1"}),
+            ("material_huerfano", {"material_id": "MAT-99"}),
+            ("planta_huerfana", {"planta_id": "P99"}),
+            ("sin_precio_estandar", {"fecha_recepcion": "2035-01-01"})]),
     }
 
     cfg3 = Config.local(str(dir_lote3), LOTE3)
@@ -680,7 +736,7 @@ def main() -> int:
         motivos = {r[0]: r[1] for r in spark.table(f"{s}.cuarentena_{tabla}")
                    .groupBy("_motivo").count().collect()}
         previos = {t: n for (tb, t), n in esperado.items() if tb == tabla
-                   and t not in ("fila_duplicada", "formato_defecto", "formato_fecha")}
+                   and t != "fila_duplicada" and not t.startswith("formato_")}
         comprueba(f"lote 3 · {tabla}: cada fila mala cae en su motivo y silver no cambia",
                   motivos == {**previos, **nuevos} and silver3[tabla] == silver2[tabla],
                   f"{len(nuevos)} motivos nuevos, {silver3[tabla]} en silver")

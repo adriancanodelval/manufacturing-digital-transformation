@@ -4,7 +4,7 @@ Dos tareas se ejecutan solas con GitHub Actions. Están en `.github/workflows/`.
 
 | Tarea | Cuándo | Qué hace |
 |---|---|---|
-| [Pruebas](../../.github/workflows/pruebas.yml) | En cada pull request que toca datos, código o informe | Lanza las 107 comprobaciones de la plataforma de datos |
+| [Pruebas](../../.github/workflows/pruebas.yml) | En cada pull request que toca datos, código o informe | Lanza las 118 comprobaciones de la plataforma de datos |
 | [Cierre mensual](../../.github/workflows/cierre-mensual.yml) | El día 1 de cada mes, sobre las 6:17 (7:17 en verano) | Añade el mes terminado y publica el resumen y los avisos. Cada trimestre, también las conclusiones |
 
 ## Cierre mensual
@@ -38,22 +38,23 @@ Al cerrar marzo, junio, septiembre y diciembre se crea una carpeta con el nombre
 - `conclusiones.md`: por qué el EBITDA se separa del presupuesto y tres decisiones con su efecto en euros. Las cifras son del año hasta ese mes.
 - `pruebas/`: las tablas y los gráficos de donde sale cada cifra, con los datos que había entonces.
 
-Antes de escribirlas se comprueba que las causas suman la desviación, que las ventas coinciden con la contabilidad y que la chatarra coincide con el rechazo. El [índice](../../informes/conclusiones/README.md) enseña la evolución entre trimestres. Se conservan los mismos años que los datos. La página *Conclusiones* del informe sí se actualiza cada mes.
+Antes de escribirlas se comprueba que las causas suman la desviación, que las ventas y las compras coinciden con la contabilidad, que precio y consumo suman el sobrecoste de materia prima y que la chatarra coincide con el rechazo. El [índice](../../informes/conclusiones/README.md) enseña la evolución entre trimestres. Se conservan los mismos años que los datos. La página *Conclusiones* del informe sí se actualiza cada mes.
 
 ### Qué se comprueba antes de publicar
 
 1. Hay ventas en todos los meses, sin saltos.
 2. Las ventas coinciden con las de los datos sin errores.
 3. Ventas y contabilidad cuadran cada mes.
-4. La chatarra de calidad coincide con el rechazo de producción.
-5. La previsión cubre los seis meses siguientes.
-6. Las ventas de los meses ya publicados no han cambiado.
+4. Las compras de materia prima y la contabilidad cuadran cada mes.
+5. La chatarra de calidad coincide con el rechazo de producción.
+6. La previsión cubre los seis meses siguientes.
+7. Las ventas de los meses ya publicados no han cambiado.
 
 ### Límites de los avisos
 
 | Aviso | Límite | Responsable |
 |---|---|---|
-| Filas en cuarentena del mes, por tabla | Más del 1 % | Gestor del dato del dominio |
+| Filas en cuarentena del mes, por tabla | Más del 1 % y al menos 5 filas | Gestor del dato del dominio |
 | EBITDA del mes frente al presupuesto | Más de un 15 % por debajo | Dirección financiera |
 | Piezas defectuosas por millón entregadas | Más de 300 | Dirección de calidad |
 

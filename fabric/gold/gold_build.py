@@ -19,9 +19,10 @@ CARPETA_SQL = Path(__file__).parent / "sql"
 
 # El orden importa: los hechos y agregados leen las dimensiones.
 ORDEN = ["dim_planta", "dim_fecha", "dim_cliente", "dim_articulo",
-         "dim_cuenta", "dim_centro_coste", "dim_defecto", "seguridad_cliente", "seguridad_planta",
+         "dim_cuenta", "dim_centro_coste", "dim_defecto", "dim_proveedor", "dim_material",
+         "seguridad_cliente", "seguridad_planta",
          "fact_ventas", "fact_pedidos", "fact_prevision_demanda", "fact_contabilidad", "fact_presupuesto",
-         "fact_produccion", "fact_no_conformidades", "fact_reclamaciones",
+         "fact_produccion", "fact_no_conformidades", "fact_reclamaciones", "fact_compras",
          "agg_margen_cliente_anio", "agg_real_vs_presupuesto", "agg_pyg_mes",
          "fact_calidad_dato"]
 

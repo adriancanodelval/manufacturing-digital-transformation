@@ -12,6 +12,7 @@ import pandas as pd
 
 # Límites de los avisos. Los de cuarentena vienen de docs/03-gobierno/gobierno-del-dato.md.
 MAX_CUARENTENA = 0.01          # filas apartadas sobre las recibidas en el mes, por tabla
+MIN_APARTADAS = 5              # con menos filas apartadas no se avisa: en tablas pequeñas, 1 fila ya pasa del límite
 MAX_DESVIO_EBITDA_MES = -0.15  # EBITDA del mes frente a su presupuesto
 MAX_PPM = 300                  # piezas defectuosas por millón entregadas en el mes
 
@@ -94,7 +95,7 @@ def busca_avisos(ind: dict, cuarentena: pd.DataFrame) -> list[Aviso]:
     """`cuarentena`: tabla, recibidas, apartadas y motivo principal del mes."""
     avisos = []
     for r in cuarentena.itertuples():
-        if r.recibidas and r.apartadas / r.recibidas > MAX_CUARENTENA:
+        if r.apartadas >= MIN_APARTADAS and r.apartadas / r.recibidas > MAX_CUARENTENA:
             avisos.append(Aviso(
                 f"Calidad del dato: demasiadas filas apartadas en {r.tabla}",
                 f"{r.apartadas} de {r.recibidas} filas del mes ({pct(r.apartadas / r.recibidas)}) están en "

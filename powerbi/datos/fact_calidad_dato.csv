@@ -165,6 +165,18 @@ lote,fecha_lote,tabla,regla,accion,filas_revisadas,filas_afectadas,pct_afectado
 20270101000000,2027-01-01,asignacion_plantas,fila_duplicada,descartada,4,0,0E-14
 20270101000000,2027-01-01,asignacion_plantas,planta_huerfana,enviada a cuarentena,4,0,0E-14
 20270101000000,2027-01-01,asignacion_plantas,usuario_nulo,enviada a cuarentena,4,0,0E-14
+20270101000000,2027-01-01,compras,cantidad_invalida,enviada a cuarentena,2024,3,0.14822134387352
+20270101000000,2027-01-01,compras,fecha_invalida,enviada a cuarentena,2024,0,0E-14
+20270101000000,2027-01-01,compras,fila_duplicada,descartada,2024,3,0.14822134387352
+20270101000000,2027-01-01,compras,formato_fecha,convertida a aaaa-mm-dd,2024,6,0.29644268774704
+20270101000000,2027-01-01,compras,formato_material,pasado a mayúsculas sin espacios,2024,6,0.29644268774704
+20270101000000,2027-01-01,compras,importe_incoherente,enviada a cuarentena,2024,3,0.14822134387352
+20270101000000,2027-01-01,compras,material_huerfano,enviada a cuarentena,2024,0,0E-14
+20270101000000,2027-01-01,compras,planta_huerfana,enviada a cuarentena,2024,0,0E-14
+20270101000000,2027-01-01,compras,precio_invalido,enviada a cuarentena,2024,0,0E-14
+20270101000000,2027-01-01,compras,proveedor_huerfano,enviada a cuarentena,2024,3,0.14822134387352
+20270101000000,2027-01-01,compras,recepcion_anterior_al_pedido,enviada a cuarentena,2024,0,0E-14
+20270101000000,2027-01-01,compras,sin_precio_estandar,enviada a cuarentena,2024,0,0E-14
 20270101000000,2027-01-01,dim_articulo,coste_cero,"coste puesto a nulo: se desconoce, no vale cero",400,4,1.00000000000000
 20270101000000,2027-01-01,dim_articulo,unidad_nula,sustituida por 'UD',400,6,1.50000000000000
 20270101000000,2027-01-01,dim_cliente,duplicado_logico,descartado; sus códigos apuntan al cliente que se conserva,62,2,3.22580645161290

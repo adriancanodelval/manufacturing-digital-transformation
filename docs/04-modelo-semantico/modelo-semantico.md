@@ -8,13 +8,14 @@ Empresa: Industrial Automotive Components, S.A. (IAC). Parte de las tablas gold 
 
 Un modelo semántico es la capa entre las tablas de gold y los informes. Guarda tres cosas: **qué tablas se relacionan y cómo**, **cómo se calcula cada KPI** (medidas DAX) y **quién ve qué** (seguridad). Si el KPI se define aquí una sola vez, todos los informes dan la misma cifra.
 
-Este modelo cubre cuatro dominios que se cruzan en una sola vista:
+Este modelo cubre cinco dominios que se cruzan en una sola vista:
 
 | Dominio | Pregunta que responde |
 |---|---|
 | Comercial | ¿Cuánto vendemos, a quién, con qué margen y cómo evolucionan los pedidos? |
 | Finanzas | ¿Cuál es el EBITDA, y cómo se desvía de lo presupuestado? |
 | Costes | ¿Cuánto cuesta cada pieza, cuánto se rechaza y cuál es el margen de contribución? |
+| Compras | ¿Pagamos la materia prima al precio previsto y cumplen los proveedores? |
 | Calidad | ¿Cuántas piezas defectuosas llegan al cliente y cuánto cuesta la no calidad? |
 
 ## 2. Decisiones de diseño
@@ -69,6 +70,10 @@ erDiagram
     dim_cliente ||--o{ fact_prevision_demanda : cliente_sk
     dim_articulo ||--o{ fact_prevision_demanda : articulo_sk
     dim_planta ||--o{ fact_prevision_demanda : planta_id
+    dim_fecha ||--o{ fact_compras : fecha_recepcion
+    dim_proveedor ||--o{ fact_compras : proveedor_id
+    dim_material ||--o{ fact_compras : material_id
+    dim_planta ||--o{ fact_compras : planta_id
 ```
 
 | Desde (muchos) | Hacia (uno) | Columna | Estado |
@@ -98,10 +103,12 @@ erDiagram
 | `fact_no_conformidades` | `dim_fecha` | `fecha_deteccion` → `fecha` | Activa |
 | `fact_reclamaciones` | `dim_fecha` | `fecha_reclamacion` → `fecha` | Activa |
 | `fact_no_conformidades` y `fact_reclamaciones` | `dim_cliente`, `dim_articulo`, `dim_planta`, `dim_defecto` | `cliente_sk`, `articulo_sk`, `planta_id`, `defecto_id` | Activas |
+| `fact_compras` | `dim_fecha` | `fecha_recepcion` → `fecha` | Activa |
+| `fact_compras` | `dim_proveedor`, `dim_material`, `dim_planta` | `proveedor_id`, `material_id`, `planta_id` | Activas |
 
 Reglas: todas las relaciones son de **uno a muchos** con filtro en **un solo sentido** (de la dimensión al hecho). `dim_fecha` se marca como **tabla de fechas** por la columna `fecha`.
 
-`fact_calidad_dato` (resultado de las reglas de calidad de silver: lote, tabla, regla, acción, filas revisadas y afectadas) **no tiene relaciones**. Es una tabla independiente para la página *Calidad del dato*. Tampoco las tienen `seguridad_cliente` y `seguridad_planta`: están ocultas y solo las leen los roles. El modelo tiene **19 tablas** más la de medidas.
+`fact_calidad_dato` (resultado de las reglas de calidad de silver: lote, tabla, regla, acción, filas revisadas y afectadas) **no tiene relaciones**. Es una tabla independiente para la página *Calidad del dato*. Tampoco las tienen `seguridad_cliente` y `seguridad_planta`: están ocultas y solo las leen los roles. El modelo tiene **22 tablas** más la de medidas.
 
 `fact_ventas_costes` no existe en gold: sale del mismo `fact_ventas.csv` y lleva las columnas `coste_estandar`, `margen_bruto` y `coste_variable` de cada línea. Está aparte para poder ocultarla entera a los roles que no ven costes (ver [seguridad](#5-seguridad)). El margen se puede cortar por fecha, cliente, artículo y planta, pero no por número de factura ni por tipo de documento.
 
@@ -337,6 +344,21 @@ DIVIDE (
 - `Sesgo de previsión %` positivo significa que se previó de más; `Real frente a lo previsto %` positivo, que el cliente pidió más de lo previsto.
 - La página no lleva filtro de año, porque cruza de un año a otro. Su eje usa `dim_fecha[mes_anio]`.
 
+### Compras (carpeta *Compras*)
+
+La materia prima puede costar más que el estándar por dos motivos, y cada uno tiene un responsable distinto.
+
+```dax
+Sobrecoste por precio = [Compras] - [Compras a precio estándar]
+
+Sobrecoste por consumo = [Compras a precio estándar] - [Coste estándar materia prima]
+```
+
+- Los dos suman `Sobrecoste de materia prima`. **Precio**: pagar más por kilo (compras). **Consumo**: gastar más kilos de los que llevan las piezas buenas (planta).
+- `Sobrecoste por consumo` queda vacío al filtrar por proveedor, material o planta. El estándar de producción no se conoce por material, y el coste real se reparte entre las dos plantas.
+- No hay existencias en el modelo: lo que se compra en el mes se consume en el mes.
+- También están `Entregas a tiempo %`, `Plazo de entrega`, `Peso de los 3 mayores proveedores` y los precios medios por kilo.
+
 ### Conclusiones (carpeta *Conclusiones*)
 
 Explican la desviación del EBITDA y cuánto vale cada decisión. Las mismas cuentas, en Python, escriben las [conclusiones de cada trimestre](../../informes/conclusiones/README.md).
@@ -392,8 +414,8 @@ Sigue la [matriz de accesos](../03-gobierno/seguridad-y-accesos.md). Hay cuatro 
 
 | Rol | Grupo Entra | Filtro de filas |
 |---|---|---|
-| `Comercial` | `GD_Comercial` | `dim_cliente` filtrada por `seguridad_cliente`. Sin contabilidad, presupuesto, producción ni calidad (`FALSE()`). Tampoco ve costes, márgenes ni descuentos (ver abajo). Solo ve sus filas de `seguridad_cliente` |
-| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Ve la producción, las no conformidades y las reclamaciones de su planta, con el cliente de cada una. Sin ventas, pedidos, previsión de demanda, contabilidad ni presupuesto. Las columnas `descuento_pct` y `condiciones_pago_dias` de `dim_cliente` y `coste_estandar` de `dim_articulo` están vetadas (seguridad a nivel de objeto). Sí ve el coste de producción de su planta, en `fact_produccion`. El PPM y el % sobre ventas le salen vacíos, porque necesitan `fact_ventas` |
+| `Comercial` | `GD_Comercial` | `dim_cliente` filtrada por `seguridad_cliente`. Sin contabilidad, presupuesto, producción, calidad ni compras (`FALSE()`). Tampoco ve costes, márgenes ni descuentos (ver abajo). Solo ve sus filas de `seguridad_cliente` |
+| `Planta` | `GD_Plantas` | `dim_planta` filtrada por `seguridad_planta`. Ve la producción, las no conformidades y las reclamaciones de su planta, con el cliente de cada una. Sin ventas, pedidos, previsión de demanda, contabilidad, presupuesto ni compras. Las columnas `descuento_pct` y `condiciones_pago_dias` de `dim_cliente` y `coste_estandar` de `dim_articulo` están vetadas (seguridad a nivel de objeto). Sí ve el coste de producción de su planta, en `fact_produccion`. El PPM y el % sobre ventas le salen vacíos, porque necesitan `fact_ventas` |
 | `Finanzas` | `GD_Finanzas` | Sin filtro |
 | `Direccion` | `GD_Direccion` | Sin filtro |
 
@@ -467,7 +489,7 @@ Salvo las marcadas, las cifras de esta tabla se han comprobado en Desktop. Coinc
 | Variación de 2024 | «Sin año anterior» |
 | `Tasa de rechazo %` por planta | Logroño 1,19 %, Calahorra 1,99 % |
 | `Desviación coste %` por año | 1,3 / 1,4 / 2,1 % |
-| Calidad del dato | 77 reglas evaluadas, 27 con incidencias, 292 filas afectadas, 73 en cuarentena, en la última carga. Cada carga revisa todos los datos, así que las cargas no se suman. **Sin comprobar en Desktop** |
+| Calidad del dato | 89 reglas evaluadas, 33 con incidencias, 316 filas afectadas, 82 en cuarentena, en la última carga. Cada carga revisa todos los datos, así que las cargas no se suman. **Sin comprobar en Desktop** |
 | `PPM de cliente` por año | 184 / 138 / 156 (total 159). En Desktop solo se ha comprobado el total |
 | `PPM de cliente` por planta | Logroño 148, Calahorra 167. **Sin comprobar en Desktop** |
 | `Reclamaciones` por año | 87 / 95 / 80, con 9 abiertas. En Desktop solo se han comprobado el total (262) y las abiertas |
@@ -476,6 +498,8 @@ Salvo las marcadas, las cifras de esta tabla se han comprobado en Desktop. Coinc
 | `Demanda prevista` y `Importe previsto 6 meses` | De enero a junio de 2027: 2.540.089 piezas y 31.420.742 €. **Sin comprobar en Desktop** |
 | `Importe en cartera 6 meses` | 4.076.704 €. **Sin comprobar en Desktop** |
 | `Error de previsión %` y `Error repitiendo el año anterior %` | 16,7 % y 25,2 %. **Sin comprobar en Desktop** |
+| `Sobrecoste por precio` por año | 23.643 / −180.819 / 196.385 €. **Sin comprobar en Desktop** |
+| `Sobrecoste por consumo` por año | 466.319 / 484.545 / 475.415 €. **Sin comprobar en Desktop** |
 | `Ventas netas` al filtrar por una planta | Suma de las dos plantas = total |
 | Cliente con cambio de segmento (por ejemplo `CLI-0003`) | Aparece con las dos versiones en el detalle y una vez en el agregado actual |
 | Filtro por planta sobre `EBITDA real` | Falta el coste de los centros generales (esperado) |

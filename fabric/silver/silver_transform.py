@@ -13,6 +13,9 @@ Qué hace con cada tabla:
 - no conformidades y reclamaciones (QMS): normalizan fechas y códigos y comprueban
   que el pedido, el cliente, el artículo y el defecto existan. Lo que falla va a
   su cuarentena.
+- compras de materia prima: normalizan fechas y códigos y comprueban que el importe
+  sea cantidad por precio y que el proveedor, el material y su precio estándar
+  existan. Lo que falla va a su cuarentena.
 - asignaciones de clientes y plantas (seguridad por filas): normalizan el usuario
   y comprueban que el cliente o la planta existan.
 - Cada regla deja un registro en la tabla dq_resultados.
@@ -668,6 +671,78 @@ def transformar_reclamaciones(spark, cfg: Config, dq: RegistroCalidad, mapa_clie
 
 
 # --------------------------------------------------------------------------- #
+# Compras de materia prima
+# --------------------------------------------------------------------------- #
+MARGEN_IMPORTE_COMPRA = 1.0  # euros de diferencia admitidos por el redondeo
+
+
+def transformar_proveedores(spark, cfg: Config) -> DataFrame:
+    b = ultimo_lote(spark, cfg, "dim_proveedor")
+    return b.select(F.upper(F.trim("proveedor_id")).alias("proveedor_id"),
+                    F.trim("nombre").alias("nombre"), F.trim("pais").alias("pais"))
+
+
+def transformar_materiales(spark, cfg: Config) -> DataFrame:
+    b = ultimo_lote(spark, cfg, "dim_material")
+    return b.select(F.upper(F.trim("material_id")).alias("material_id"),
+                    F.trim("descripcion").alias("descripcion"), F.trim("grupo").alias("grupo"))
+
+
+def transformar_precios_estandar(spark, cfg: Config) -> DataFrame:
+    b = ultimo_lote(spark, cfg, "precios_estandar")
+    return b.select(F.col("anio").cast("int").alias("anio"),
+                    F.upper(F.trim("material_id")).alias("material_id"),
+                    F.col("precio_estandar").cast("double").alias("precio_estandar"))
+
+
+def transformar_compras(spark, cfg: Config, dq: RegistroCalidad, proveedores: DataFrame,
+                        materiales: DataFrame, precios: DataFrame, plantas: DataFrame):
+    """Entregas de materia prima recibidas."""
+    b = ultimo_lote(spark, cfg, "compras")
+    n = b.count()
+    dq.anota("compras", "formato_fecha", n, b.filter(F.col("fecha_recepcion").contains("/")).count(),
+             "convertida a aaaa-mm-dd")
+    dq.anota("compras", "formato_material", n,
+             b.filter(F.col("material_id") != F.upper(F.trim("material_id"))).count(),
+             "pasado a mayúsculas sin espacios")
+    df = b.select(
+        F.trim("compra_id").alias("compra_id"),
+        *[_fecha_multiformato(c).alias(c) for c in ("fecha_pedido", "fecha_prevista", "fecha_recepcion")],
+        F.upper(F.trim("proveedor_id")).alias("proveedor_id"),
+        F.upper(F.trim("material_id")).alias("material_id"),
+        F.trim("planta_id").alias("planta_id"),
+        *[F.col(c).cast("double").alias(c) for c in ("cantidad_kg", "precio_kg", "importe")],
+    ).withColumn("anio", F.year("fecha_recepcion"))
+    df = (df.join(proveedores.select("proveedor_id").withColumn("_prv_ok", F.lit(1)), "proveedor_id", "left")
+            .join(materiales.select("material_id").withColumn("_mat_ok", F.lit(1)), "material_id", "left")
+            .join(plantas.select("planta_id").withColumn("_pl_ok", F.lit(1)), "planta_id", "left")
+            .join(precios.filter("precio_estandar > 0").select("anio", "material_id")
+                  .withColumn("_pre_ok", F.lit(1)), ["anio", "material_id"], "left"))
+    motivo = (F.when(F.col("fecha_recepcion").isNull() | F.col("fecha_pedido").isNull()
+                     | F.col("fecha_prevista").isNull(), "fecha_invalida")
+               .when(F.col("fecha_pedido") > F.col("fecha_recepcion"), "recepcion_anterior_al_pedido")
+               .when(F.col("cantidad_kg").isNull() | (F.col("cantidad_kg") <= 0), "cantidad_invalida")
+               .when(F.col("precio_kg").isNull() | (F.col("precio_kg") <= 0), "precio_invalido")
+               .when(F.col("importe").isNull()
+                     | (F.abs(F.col("importe") - F.col("cantidad_kg") * F.col("precio_kg"))
+                        > MARGEN_IMPORTE_COMPRA), "importe_incoherente")
+               .when(F.col("_prv_ok").isNull(), "proveedor_huerfano")
+               .when(F.col("_mat_ok").isNull(), "material_huerfano")
+               .when(F.col("_pl_ok").isNull(), "planta_huerfana")
+               .when(F.col("_pre_ok").isNull(), "sin_precio_estandar"))
+    df = df.withColumn("_motivo", motivo)
+    _anota_motivos(dq, "compras", df,
+                   ["fecha_invalida", "recepcion_anterior_al_pedido", "cantidad_invalida", "precio_invalido",
+                    "importe_incoherente", "proveedor_huerfano", "material_huerfano", "planta_huerfana",
+                    "sin_precio_estandar"])
+    cuarentena = df.filter(F.col("_motivo").isNotNull()).withColumn("lote", F.lit(cfg.lote))
+    validas = _descarta_repetidas(dq, "compras", df.filter(F.col("_motivo").isNull()),
+                                  ["compra_id"], n, "fecha_recepcion")
+    return validas.select("compra_id", "fecha_pedido", "fecha_prevista", "fecha_recepcion", "proveedor_id",
+                          "material_id", "planta_id", "cantidad_kg", "precio_kg", "importe"), cuarentena
+
+
+# --------------------------------------------------------------------------- #
 # Seguridad por filas: qué clientes y qué plantas ve cada usuario
 # --------------------------------------------------------------------------- #
 def _usuario(columna: str) -> F.Column:
@@ -757,6 +832,11 @@ def ejecutar(spark: SparkSession, cfg: Config) -> dict[str, int]:
     reclam, cuarentena_rec = transformar_reclamaciones(
         spark, cfg, dq, mapa, articulos, plantas, defectos, lineas)
 
+    proveedores = transformar_proveedores(spark, cfg)
+    materiales = transformar_materiales(spark, cfg)
+    precios = transformar_precios_estandar(spark, cfg)
+    compras, cuarentena_com = transformar_compras(spark, cfg, dq, proveedores, materiales, precios, plantas)
+
     tablas = {
         "clientes": clientes,
         "articulos": articulos,
@@ -775,6 +855,10 @@ def ejecutar(spark: SparkSession, cfg: Config) -> dict[str, int]:
         "defectos": defectos,
         "no_conformidades": no_conf,
         "reclamaciones": reclam,
+        "proveedores": proveedores,
+        "materiales": materiales,
+        "precios_estandar": precios,
+        "compras": compras,
     }
     for nombre, df in tablas.items():
         _guardar(df, cfg, nombre)
@@ -786,7 +870,8 @@ def ejecutar(spark: SparkSession, cfg: Config) -> dict[str, int]:
                    "cuarentena_asignacion_clientes": cuarentena_asig_cli,
                    "cuarentena_asignacion_plantas": cuarentena_asig_pla,
                    "cuarentena_no_conformidades": cuarentena_nc,
-                   "cuarentena_reclamaciones": cuarentena_rec}
+                   "cuarentena_reclamaciones": cuarentena_rec,
+                   "cuarentena_compras": cuarentena_com}
     for nombre, df in cuarentenas.items():
         _guardar(df, cfg, nombre)
     # El registro de calidad conserva el histórico de todos los lotes.

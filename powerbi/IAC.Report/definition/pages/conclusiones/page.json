@@ -4,5 +4,12 @@
   "displayName": "Conclusiones",
   "displayOption": "FitToPage",
   "height": 720,
-  "width": 1280
+  "width": 1280,
+  "visualInteractions": [
+    {
+      "source": "seg_anio",
+      "target": "materia_prima",
+      "type": "NoFilter"
+    }
+  ]
 }

@@ -2,7 +2,7 @@
 """Generador de datos sintéticos de Industrial Automotive Components (IAC).
 
 Produce CSV con maestros, pedidos, ventas, contabilidad, presupuesto,
-producción y calidad de una empresa ficticia de componentes metálicos para automoción (~60 M€).
+producción, compras y calidad de una empresa ficticia de componentes metálicos para automoción (~60 M€).
 
 Uso:
     python3 generate.py --out output --seed 42
@@ -142,6 +142,51 @@ TASA_RETRABAJO = {"P01": 0.10, "P02": 0.16}
 # Probabilidad de que una línea de factura acabe en reclamación. Mejora cada año.
 TASA_RECLAMACION = {"P01": 0.020, "P02": 0.032}
 MEJORA_RECLAMACION = {2024: 1.10, 2025: 1.00, 2026: 0.90}
+
+# Compras de materia prima. Precio estándar en €/kg de 2024 (sube un 1 % al año, como el
+# escandallo) y peso de cada material en las compras de su planta.
+MATERIALES = pd.DataFrame([
+    ("MAT-01", "Barra de acero al carbono", "Acero en barra", "P01", 1.05, 0.40),
+    ("MAT-02", "Barra de acero inoxidable", "Acero en barra", "P01", 3.10, 0.15),
+    ("MAT-03", "Barra de aluminio", "Aluminio", "P01", 2.95, 0.25),
+    ("MAT-04", "Pieza de fundición en bruto", "Fundición", "P01", 1.60, 0.20),
+    ("MAT-05", "Chapa de acero laminada en frío", "Acero en chapa", "P02", 0.88, 0.50),
+    ("MAT-06", "Chapa de acero galvanizada", "Acero en chapa", "P02", 0.98, 0.28),
+    ("MAT-07", "Tubo de acero", "Acero en tubo", "P02", 1.15, 0.17),
+    ("MAT-08", "Hilo de soldadura", "Consumible", "P02", 2.10, 0.05),
+], columns=["material_id", "descripcion", "grupo", "planta_id", "precio", "peso"])
+# Proveedores ficticios: plazo de entrega en días y parte de las entregas que llega tarde.
+PROVEEDORES = pd.DataFrame([
+    ("PRV-001", "Aceros Valdoria", "España", 21, 0.08),
+    ("PRV-002", "Laminados Ternia", "España", 28, 0.22),
+    ("PRV-003", "Stahl Norddorf", "Alemania", 35, 0.06),
+    ("PRV-004", "Inoxidables Brenal", "España", 30, 0.10),
+    ("PRV-005", "Aluminios Corvex", "Portugal", 25, 0.12),
+    ("PRV-006", "Fundiciones Arlena", "España", 40, 0.18),
+    ("PRV-007", "Acciai Valmonte", "Italia", 38, 0.14),
+    ("PRV-008", "Tubos Selvaro", "España", 18, 0.09),
+    ("PRV-009", "Soldaduras Eskalte", "España", 10, 0.04),
+], columns=["proveedor_id", "nombre", "pais", "plazo_dias", "tasa_retraso"])
+# material: [(proveedor, parte de las compras, diferencia de precio con la media del material)]
+SUMINISTRO = {
+    "MAT-01": [("PRV-001", 0.65, -0.002), ("PRV-003", 0.35, 0.004)],
+    "MAT-02": [("PRV-004", 0.75, 0.001), ("PRV-007", 0.25, -0.003)],
+    "MAT-03": [("PRV-005", 1.00, 0.0)],
+    "MAT-04": [("PRV-006", 1.00, 0.0)],
+    "MAT-05": [("PRV-002", 0.60, 0.006), ("PRV-003", 0.40, -0.009)],
+    "MAT-06": [("PRV-002", 0.45, 0.004), ("PRV-007", 0.55, -0.003)],
+    "MAT-07": [("PRV-008", 1.00, 0.0)],
+    "MAT-08": [("PRV-009", 1.00, 0.0)],
+}
+# Precio pagado sobre el estándar, media del año, en el orden de MATERIALES. El consumo no
+# se fija: sale de la contabilidad y del precio. El rechazo de las plantas ya explica que
+# se gaste entre un 1 y un 2 % más de material que el estándar, que solo cuenta piezas buenas.
+DESVIO_PRECIO = {
+    2024: (0.002, 0.004, 0.001, 0.000, 0.004, 0.002, 0.000, 0.001),
+    2025: (-0.007, -0.004, -0.010, 0.001, -0.007, -0.006, -0.003, 0.002),
+    2026: (0.002, -0.003, -0.004, 0.003, 0.018, 0.009, 0.001, 0.002),
+}
+COMPRA_MEDIA = 45_000  # € por entrega
 
 NOMBRE_A = ["Nord", "Iber", "Euro", "Alpen", "Baltic", "Rhein", "Atlan",
             "Meseta", "Lusi", "Gallia", "Tatra", "Vistula", "Adria", "Danub"]
@@ -394,6 +439,94 @@ def build_produccion(rng, ventas, articulos):
         rows.append((r.periodo, p, r.articulo_id, buenas + rechazadas, rechazadas))
     return pd.DataFrame(rows, columns=["periodo", "planta_id", "articulo_id",
                                        "unidades_producidas", "unidades_rechazadas"])
+
+
+def desvio_precio(seed: int, anio: int) -> np.ndarray:
+    """Desvío medio de cada material. Los años posteriores a la base se sortean una vez por año."""
+    if anio in DESVIO_PRECIO:
+        return np.array(DESVIO_PRECIO[anio])
+    return np.random.default_rng([seed, anio, 6]).normal(0.002, 0.008, len(MATERIALES))
+
+
+def build_precios_estandar(anios):
+    return pd.DataFrame(
+        [(anio, m.material_id, round(m.precio * 1.01 ** (anio - START_YEAR), 4))
+         for anio in anios for m in MATERIALES.itertuples()],
+        columns=["anio", "material_id", "precio_estandar"])
+
+
+def build_compras(rng, mayor, seed, n_compra=0):
+    """Entregas de materia prima. Cada mes y planta suman la cuenta 600 de contabilidad.
+
+    No hay existencias: lo que se compra en el mes se consume en el mes.
+    """
+    proveedores = PROVEEDORES.set_index("proveedor_id")
+    gasto = mayor[mayor.cuenta == "600"]
+    rows = []
+    for g in gasto.itertuples():
+        mes = pd.Period(g.fecha, freq="M")
+        desvios = desvio_precio(seed, mes.year)
+        materiales = MATERIALES[MATERIALES.planta_id == g.planta_id]
+        pesos = materiales.peso.to_numpy() * rng.uniform(0.9, 1.1, len(materiales))
+        entregas = []
+        for m, peso in zip(materiales.itertuples(), pesos / pesos.sum()):
+            estandar = round(m.precio * 1.01 ** (mes.year - START_YEAR), 4)
+            desvio = desvios[m.Index] + rng.normal(0, 0.006)
+            n = max(1, int(round(g.importe_debe * peso / COMPRA_MEDIA)))
+            origen = SUMINISTRO[m.material_id]
+            for parte in rng.dirichlet(np.full(n, 8.0)):
+                i = int(rng.choice(len(origen), p=[o[1] for o in origen]))
+                precio = round(estandar * (1 + desvio + origen[i][2] + rng.normal(0, 0.002)), 4)
+                entregas.append([origen[i][0], m.material_id, precio,
+                                 round(g.importe_debe * peso * parte, 2)])
+        # Los céntimos del redondeo van a la última entrega.
+        entregas[-1][3] = round(entregas[-1][3] + g.importe_debe - sum(e[3] for e in entregas), 2)
+        for proveedor, material, precio, importe in entregas:
+            p = proveedores.loc[proveedor]
+            recepcion = mes.start_time + pd.Timedelta(days=int(rng.integers(0, mes.days_in_month)))
+            retraso = int(rng.integers(1, 13)) if rng.random() < p.tasa_retraso else -int(rng.integers(0, 3))
+            prevista = recepcion - pd.Timedelta(days=retraso)
+            pedido = prevista - pd.Timedelta(days=int(p.plazo_dias + rng.integers(-3, 4)))
+            rows.append((pedido.strftime("%Y-%m-%d"), prevista.strftime("%Y-%m-%d"),
+                         recepcion.strftime("%Y-%m-%d"), proveedor, material, g.planta_id,
+                         round(importe / precio, 2), precio, importe))
+    compras = pd.DataFrame(rows, columns=[
+        "fecha_pedido", "fecha_prevista", "fecha_recepcion", "proveedor_id", "material_id",
+        "planta_id", "cantidad_kg", "precio_kg", "importe"])
+    compras = compras.sort_values("fecha_recepcion", kind="stable").reset_index(drop=True)
+    compras.insert(0, "compra_id", [f"COM-{n_compra + i + 1:06d}" for i in compras.index])
+    return compras
+
+
+def inject_errors_compras(rng, compras, n):
+    """Errores de compras. Las filas malas se añaden; los formatos se corrigen en silver."""
+    log = []
+
+    def anota(filas, tipo, detalle):
+        log.extend(("compras", c, tipo, detalle) for c in filas.compra_id)
+
+    def muestra(k):
+        return compras.loc[rng.choice(compras.index, k, replace=False)].copy()
+
+    cantidad, precio, proveedor, repetidas = muestra(n), muestra(n), muestra(n), muestra(n)
+    cantidad["cantidad_kg"] = 0.0
+    anota(cantidad, "cantidad_invalida", "Cantidad igual a cero")
+    precio["precio_kg"] = (precio.precio_kg * 10).round(4)
+    anota(precio, "importe_incoherente", "El importe no es cantidad por precio")
+    proveedor["proveedor_id"] = "PRV-999"
+    anota(proveedor, "proveedor_huerfano", "Proveedor que no existe en el maestro")
+    anota(repetidas, "fila_duplicada", "Entrega repetida")
+
+    compras = compras.copy()
+    idx = rng.choice(compras.index, 2 * n, replace=False)
+    compras.loc[idx, "fecha_recepcion"] = pd.to_datetime(
+        compras.loc[idx, "fecha_recepcion"]).dt.strftime("%d/%m/%Y")
+    anota(compras.loc[idx], "formato_fecha", "Fecha en formato dd/mm/aaaa")
+    idx = rng.choice(compras.index, 2 * n, replace=False)
+    compras.loc[idx, "material_id"] = " " + compras.loc[idx, "material_id"].str.lower()
+    anota(compras.loc[idx], "formato_material", "Código de material en minúsculas y con espacios")
+    return (pd.concat([compras, cantidad, precio, proveedor, repetidas], ignore_index=True),
+            pd.DataFrame(log, columns=["tabla", "clave", "tipo_error", "detalle"]))
 
 
 def build_asignaciones(clientes):
@@ -764,6 +897,8 @@ def quita_anios_antiguos(t: dict[str, pd.DataFrame], hasta: pd.Period) -> dict[s
         "escandallos": lambda d: d.anio >= anio,
         "produccion": lambda d: d.periodo >= inicio[:7],
         "no_conformidades": lambda d: _iso(d.fecha_deteccion) >= inicio,
+        "precios_estandar": lambda d: d.anio >= anio,
+        "compras": lambda d: _iso(d.fecha_recepcion) >= inicio,
         "reclamaciones": lambda d: d.factura_id.isin(facturas),
     }
     return {n: d[filtros[n](d)] if n in filtros else d for n, d in t.items()}
@@ -804,7 +939,7 @@ def genera(seed: int = 42, hasta: str | None = None, errores: bool = True) -> di
 
     # Costes y seguridad usan su propio generador aleatorio: así las tablas
     # anteriores salen idénticas a las de versiones previas del generador.
-    # Calidad, igual.
+    # Calidad y compras, igual.
     mayor, presupuesto = build_contabilidad(rng, ventas_base)
     rng_costes = np.random.default_rng(seed + 1000)
     escandallos = build_escandallos(rng_costes, articulos, range(START_YEAR, START_YEAR + N_YEARS))
@@ -814,14 +949,20 @@ def genera(seed: int = 42, hasta: str | None = None, errores: bool = True) -> di
     nc = build_no_conformidades(rng_calidad, produccion, ventas_base, pedidos, articulos)
     rec = build_reclamaciones(rng_calidad, ventas_base, pedidos, seed + 2000)
     n_nc = len(nc)
+    rng_compras = np.random.default_rng(seed + 3000)
+    compras = build_compras(rng_compras, mayor, seed)
 
-    mayor_n, presupuesto_n, produccion_n = [], [], []
+    mayor_n, presupuesto_n, produccion_n, compras_n = [], [], [], []
+    n_compra = len(compras)
     for mes, v in ventas_mes.items():
         m, p = build_contabilidad(rng_mes(seed, mes, 2), v)
         prod = build_produccion(rng_mes(seed, mes, 3), v, articulos)
         rng_qms = rng_mes(seed, mes, 4)
         nc = pd.concat([nc, build_no_conformidades(rng_qms, prod, v, pedidos, articulos)])
         rec = pd.concat([rec, build_reclamaciones(rng_qms, v, pedidos, seed + 2000)])
+        com = build_compras(rng_mes(seed, mes, 7), m, seed, n_compra)
+        n_compra += len(com)
+        compras_n.append(com)
         mayor_n.append(m)
         presupuesto_n.append(p)
         produccion_n.append(prod)
@@ -839,10 +980,14 @@ def genera(seed: int = 42, hasta: str | None = None, errores: bool = True) -> di
         escandallos, produccion, asig_clientes, registro_costes = inject_errors_costes(
             rng_costes, escandallos, produccion, asig_clientes)
         nc_base, rec_base, registro_calidad = inject_errors_calidad(rng_calidad, nc_base, rec_base)
-        registros += [registro, registro_costes, registro_calidad]
+        compras, registro_compras = inject_errors_compras(rng_compras, compras, 3)
+        registros += [registro, registro_costes, registro_calidad, registro_compras]
         for mes in meses_nuevos:
             pedidos_mes[mes], ventas_mes[mes], registro = inject_errors_mes(
                 rng_mes(seed, mes, 5), pedidos_mes[mes], ventas_mes[mes])
+            registros.append(registro)
+        for i, mes in enumerate(meses_nuevos):
+            compras_n[i], registro = inject_errors_compras(rng_mes(seed, mes, 8), compras_n[i], 1)
             registros.append(registro)
 
     def une(*partes):
@@ -859,6 +1004,10 @@ def genera(seed: int = 42, hasta: str | None = None, errores: bool = True) -> di
         "asignacion_clientes": asig_clientes, "asignacion_plantas": asig_plantas,
         "dim_defecto": DEFECTOS, "no_conformidades": une(nc_base, nc_n),
         "reclamaciones": une(rec_base, rec_n),
+        "dim_proveedor": PROVEEDORES[["proveedor_id", "nombre", "pais"]],
+        "dim_material": MATERIALES[["material_id", "descripcion", "grupo"]],
+        "precios_estandar": build_precios_estandar(range(START_YEAR, hasta.year + 1)),
+        "compras": une(compras, *compras_n),
         "errores_inyectados": pd.concat(registros, ignore_index=True),
     }, hasta)
 
