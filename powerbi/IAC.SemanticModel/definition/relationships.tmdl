@@ -146,3 +146,19 @@ relationship 98cd0a8e-d836-583c-8837-15c560398d6f
 relationship 24c976b2-135f-540e-aba5-3091413dd019
 	fromColumn: fact_reclamaciones.defecto_id
 	toColumn: dim_defecto.defecto_id
+
+relationship 6eb527fb-f987-505d-966f-a6166533175c
+	fromColumn: fact_compras.fecha_recepcion
+	toColumn: dim_fecha.fecha
+
+relationship d6ae44d6-1a27-508f-8082-7d4d40ab6819
+	fromColumn: fact_compras.proveedor_id
+	toColumn: dim_proveedor.proveedor_id
+
+relationship 20ca858d-a395-5d43-8e64-acf40e4a1dbf
+	fromColumn: fact_compras.material_id
+	toColumn: dim_material.material_id
+
+relationship d9c87cc0-e876-5a4c-89b7-c43ba799fae6
+	fromColumn: fact_compras.planta_id
+	toColumn: dim_planta.planta_id

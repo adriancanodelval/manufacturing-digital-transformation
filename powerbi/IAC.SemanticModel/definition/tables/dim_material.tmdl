@@ -1,0 +1,31 @@
+table dim_material
+	lineageTag: 034c4ec6-295c-561d-9a02-0ac57be9c67f
+
+	column material_id
+		dataType: string
+		isHidden
+		lineageTag: 07d8626f-8a1b-5938-96c1-969a88449236
+		summarizeBy: none
+		sourceColumn: material_id
+
+	column material
+		dataType: string
+		lineageTag: c86448c3-a040-55da-abce-1894d8de5def
+		summarizeBy: none
+		sourceColumn: material
+
+	column grupo_material
+		dataType: string
+		lineageTag: ad273750-86f3-56ca-91b4-760ab90b82c8
+		summarizeBy: none
+		sourceColumn: grupo_material
+
+	partition dim_material = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "dim_material.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"material_id", type text}, {"material", type text}, {"grupo_material", type text}}, "en-US")
+				in
+				    Tipos

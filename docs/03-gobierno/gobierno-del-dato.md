@@ -51,6 +51,7 @@ Un dominio es un conjunto de datos con un responsable común. Los nombres de per
 | Calendario y plantas | `dim_fecha`, `dim_planta` | Dirección financiera | Control de gestión | Implementado |
 | Finanzas | `dim_cuenta`, `dim_centro_coste`, `fact_contabilidad`, `fact_presupuesto`, `agg_real_vs_presupuesto`, `agg_pyg_mes` | Dirección financiera | Control de gestión | Implementado |
 | Calidad | `dim_defecto`, `fact_no_conformidades`, `fact_reclamaciones` | Dirección de calidad | Responsable de calidad de planta | Implementado |
+| Compras | `dim_proveedor`, `dim_material`, `fact_compras` | Dirección de compras | Administración de compras | Implementado |
 | Operaciones | Producción, OEE y mantenimiento | Dirección de operaciones | Jefes de planta | Pendiente (fase 4) |
 | Personas | Plantilla y absentismo | Dirección de RRHH | Administración de personal | Pendiente (fase 4) |
 
@@ -88,6 +89,11 @@ Están en la capa silver ([`silver_transform.py`](../../fabric/silver/silver_tra
 | Presupuesto | Periodo inválido, importe nulo | Validez | A cuarentena con motivo |
 | Presupuesto | Cuenta o centro de coste inexistente | Consistencia | A cuarentena con motivo |
 | Presupuesto | Misma clave (mes, cuenta, centro) repetida | Unicidad | Se conserva una y se descarta la copia |
+| Compras | Fecha en dd/mm/aaaa, código de material en minúsculas | Validez | Se convierte |
+| Compras | Fecha, cantidad o precio inválidos, recepción anterior al pedido | Validez | A cuarentena con motivo |
+| Compras | El importe no es cantidad por precio | Consistencia | A cuarentena con motivo |
+| Compras | Proveedor, material, planta o precio estándar inexistente | Consistencia | A cuarentena con motivo |
+| Compras | Entrega repetida | Unicidad | Se descarta la copia |
 
 ### Qué se hace con un error
 
@@ -100,7 +106,7 @@ Están en la capa silver ([`silver_transform.py`](../../fabric/silver/silver_tra
 
 | Indicador | Objetivo | Alerta |
 |---|---|---|
-| Filas en cuarentena sobre el total de ventas | Menos del 0,5 % | Más del 1 % |
+| Filas en cuarentena sobre el total de ventas | Menos del 0,5 % | Más del 1 % (el aviso mensual pide además 5 filas o más) |
 | Clientes con país informado | 100 % | Menos del 98 % |
 | Artículos con coste estándar válido | Más del 99 % | Menos del 97 % |
 | Duplicados detectados por carga | 0 | Más de 5 |
@@ -122,7 +128,7 @@ Los cambios en atributos de clientes y artículos no pisan el dato anterior: se 
 |---|---|---|
 | Dominios con propietario y gestor nombrados | 0 de 8 | 8 de 8 |
 | KPIs con definición aprobada | 0 | Todos los del glosario |
-| Reglas de calidad automatizadas | 77 | Más de 30 |
+| Reglas de calidad automatizadas | 89 | Más de 30 |
 | Columnas de gold con descripción | Parcial | 100 % |
 | Tiempo medio de resolución de una incidencia | Sin medir | Menos de 5 días laborables |
 | Revisiones de acceso hechas | 0 | 4 al año |

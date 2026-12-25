@@ -25,11 +25,11 @@ from informe_iac import (AZUL_NOCHE, ROJO, ROJO_CLARO, SUAVE_CLARO, VERDE, VERDE
                          escribe_informe)
 
 TABLAS = ["dim_fecha", "dim_cliente", "dim_articulo", "dim_planta", "dim_cuenta",
-          "dim_centro_coste", "dim_defecto", "fact_ventas", "fact_ventas_costes", "fact_pedidos",
+          "dim_centro_coste", "dim_defecto", "dim_proveedor", "dim_material", "fact_ventas", "fact_ventas_costes", "fact_pedidos",
           "fact_prevision_demanda",
           "fact_contabilidad",
           "fact_presupuesto", "fact_produccion", "fact_no_conformidades",
-          "fact_reclamaciones", "fact_calidad_dato",
+          "fact_reclamaciones", "fact_compras", "fact_calidad_dato",
           "seguridad_cliente", "seguridad_planta"]
 # Tablas que se cargan de un CSV compartido, con solo una parte de sus columnas.
 # Los costes y el margen de cada venta van en su propia tabla: así un rol puede verla
@@ -47,13 +47,14 @@ TABLAS_OCULTAS = {"seguridad_cliente", "seguridad_planta"}
 # Columnas que siempre son texto, aunque parezcan números (700, CC01...).
 TEXTO = {"cuenta", "centro_coste_id", "planta_id", "cliente_id", "articulo_id",
          "pedido_id", "factura_id", "cliente_sk", "articulo_sk", "lote", "fecha_lote",
-         "usuario", "nc_id", "reclamacion_id", "defecto_id"}
+         "usuario", "nc_id", "reclamacion_id", "defecto_id",
+         "compra_id", "proveedor_id", "material_id"}
 ENTERAS = {"anio", "mes", "trimestre", "semana_iso", "dia_semana", "es_laborable",
            "linea", "cantidad", "es_exportacion", "is_current", "signo",
            "condiciones_pago_dias", "es_postventa", "unidades_producidas",
            "unidades_rechazadas", "unidades_buenas", "orden_grupo",
            "linea_pedido", "unidades_afectadas", "unidades_chatarra", "unidades_reclamadas",
-           "unidades_defectuosas", "es_futura", "meses_antelacion"}
+           "unidades_defectuosas", "es_futura", "meses_antelacion", "plazo_dias", "a_tiempo"}
 # Columnas que no se enseñan: claves técnicas e importes que se usan vía medidas.
 OCULTAS = {
     "dim_cliente": {"cliente_sk", "effective_from", "effective_to", "is_current"},
@@ -82,6 +83,10 @@ OCULTAS = {
     "fact_reclamaciones": {"cliente_sk", "articulo_sk", "defecto_id", "unidades_reclamadas",
                            "unidades_defectuosas", "coste_reposicion", "coste_logistica",
                            "cargo_cliente", "coste_reclamacion"},
+    "dim_proveedor": {"proveedor_id"},
+    "dim_material": {"material_id"},
+    "fact_compras": {"proveedor_id", "material_id", "cantidad_kg", "precio_kg", "precio_estandar",
+                     "importe", "importe_estandar", "plazo_dias", "a_tiempo"},
 }
 
 
@@ -455,6 +460,27 @@ MEDIDAS += [
      "DIVIDE ( [Sobrecoste de materia prima], [Coste estándar materia prima] )", "0.0%", "Conclusiones"),
     ("Sobrecoste de materia prima año anterior",
      f"CALCULATE ( [Sobrecoste de materia prima], {MISMOS_MESES} )", "#,0", "Conclusiones"),
+    # El sobrecoste de materia prima se reparte en precio (pagar más que el estándar por los
+    # mismos kilos) y consumo (gastar más kilos de los que llevan las piezas buenas).
+    ("Compras", "SUM ( fact_compras[importe] )", "#,0", "Compras"),
+    ("Compras a precio estándar", "SUM ( fact_compras[importe_estandar] )", "#,0", "Compras"),
+    ("Kilos comprados", "SUM ( fact_compras[cantidad_kg] )", "#,0", "Compras"),
+    ("Precio medio de compra", "DIVIDE ( [Compras], [Kilos comprados] )", "#,0.000", "Compras"),
+    ("Precio estándar de compra", "DIVIDE ( [Compras a precio estándar], [Kilos comprados] )", "#,0.000", "Compras"),
+    ("Sobrecoste por precio", "[Compras] - [Compras a precio estándar]", "#,0", "Compras"),
+    ("Sobrecoste por precio %", "DIVIDE ( [Sobrecoste por precio], [Compras a precio estándar] )", "0.0%", "Compras"),
+    # El consumo solo tiene sentido para toda la empresa: el estándar de producción no se
+    # conoce por proveedor ni por material, y el coste real se reparte entre las plantas.
+    ("Sobrecoste por consumo",
+     "IF (\n\t\t\t\tNOT ISEMPTY ( ALL ( fact_compras ) ) && NOT ISFILTERED ( dim_proveedor )\n"
+     "\t\t\t\t\t&& NOT ISFILTERED ( dim_material ) && NOT ISFILTERED ( dim_planta ),\n"
+     "\t\t\t\t[Compras a precio estándar] - [Coste estándar materia prima]\n\t\t\t)", "#,0", "Compras"),
+    ("Entregas", "COUNTROWS ( fact_compras )", "#,0", "Compras"),
+    ("Entregas a tiempo %", "DIVIDE ( SUM ( fact_compras[a_tiempo] ), [Entregas] )", "0.0%", "Compras"),
+    ("Plazo de entrega", "AVERAGE ( fact_compras[plazo_dias] )", "0", "Compras"),
+    ("Peso de los 3 mayores proveedores",
+     "DIVIDE (\n\t\t\t\tSUMX ( TOPN ( 3, VALUES ( dim_proveedor[proveedor_id] ), [Compras] ), [Compras] ),\n"
+     "\t\t\t\t[Compras]\n\t\t\t)", "0.0%", "Compras"),
     # Decisión 1: que la materia prima se desvíe solo lo que se desvió el año anterior.
     ("Ahorro en materia prima",
      f"VAR anterior = CALCULATE ( [Sobrecoste de materia prima %], {MISMOS_MESES} )\n"
@@ -500,6 +526,10 @@ def medidas_formato() -> list[tuple[str, str, str, str]]:
     out.append(("Color Previsto vs año anterior",
                 color("Variación prevista %", VERDE_CLARO, ROJO_CLARO, SUAVE_CLARO).replace(
                     "[Variación prevista %]", "ROUND ( [Variación prevista %], 3 )"), "", "Formato"))
+    # Pagar por encima del estándar es malo: en rojo si es positivo.
+    out.append(("Color Sobrecoste por precio", color("Sobrecoste por precio", ROJO, VERDE, AZUL_NOCHE), "", "Formato"))
+    out.append(("Color Sobrecoste por precio en banda",
+                color("Sobrecoste por precio", ROJO_CLARO, VERDE_CLARO, SUAVE_CLARO), "", "Formato"))
     # Conciliaciones: por debajo de 1 € o 1 pieza se considera cuadrado (redondeo).
     for m in ("Diferencia contabilidad - ventas", "Diferencia coste producción - contabilidad",
               "Diferencia chatarra - rechazo"):
@@ -521,7 +551,7 @@ FILTRO_PLANTA = ("dim_planta[planta_id] IN CALCULATETABLE ( VALUES ( seguridad_p
 ROLES = {
     "Direccion": {},
     "Finanzas": {},
-    # Comercial: solo sus clientes; sin contabilidad, presupuesto, producción ni calidad.
+    # Comercial: solo sus clientes; sin contabilidad, presupuesto, producción, calidad ni compras.
     # Tampoco ve costes, márgenes ni descuentos (fact_ventas_costes y COLUMNAS_VETADAS).
     "Comercial": {
         "dim_cliente": FILTRO_CLIENTE,
@@ -533,11 +563,13 @@ ROLES = {
         "fact_produccion": "FALSE ()",
         "fact_no_conformidades": "FALSE ()",
         "fact_reclamaciones": "FALSE ()",
+        "fact_compras": "FALSE ()",
+        "dim_proveedor": "FALSE ()",
     },
     # Planta: producción, no conformidades y reclamaciones de su planta; sin ventas ni
     # finanzas. Ve los clientes porque cada fila de calidad cuelga de uno, pero no
     # sus condiciones comerciales. Tampoco ve el coste estándar del catálogo de
-    # artículos (COLUMNAS_VETADAS).
+    # artículos (COLUMNAS_VETADAS) ni los precios que se pagan a los proveedores.
     "Planta": {
         "dim_planta": FILTRO_PLANTA,
         "seguridad_planta": "seguridad_planta[usuario] = USERPRINCIPALNAME ()",
@@ -548,6 +580,8 @@ ROLES = {
         "fact_prevision_demanda": "FALSE ()",
         "fact_contabilidad": "FALSE ()",
         "fact_presupuesto": "FALSE ()",
+        "fact_compras": "FALSE ()",
+        "dim_proveedor": "FALSE ()",
     },
 }
 
@@ -645,6 +679,10 @@ RELACIONES = [
     ("fact_reclamaciones.articulo_sk", "dim_articulo.articulo_sk", True),
     ("fact_reclamaciones.planta_id", "dim_planta.planta_id", True),
     ("fact_reclamaciones.defecto_id", "dim_defecto.defecto_id", True),
+    ("fact_compras.fecha_recepcion", "dim_fecha.fecha", True),
+    ("fact_compras.proveedor_id", "dim_proveedor.proveedor_id", True),
+    ("fact_compras.material_id", "dim_material.material_id", True),
+    ("fact_compras.planta_id", "dim_planta.planta_id", True),
 ]
 
 

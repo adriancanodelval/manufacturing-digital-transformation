@@ -11,6 +11,8 @@ ref table dim_planta
 ref table dim_cuenta
 ref table dim_centro_coste
 ref table dim_defecto
+ref table dim_proveedor
+ref table dim_material
 ref table fact_ventas
 ref table fact_ventas_costes
 ref table fact_pedidos
@@ -20,6 +22,7 @@ ref table fact_presupuesto
 ref table fact_produccion
 ref table fact_no_conformidades
 ref table fact_reclamaciones
+ref table fact_compras
 ref table fact_calidad_dato
 ref table seguridad_cliente
 ref table seguridad_planta

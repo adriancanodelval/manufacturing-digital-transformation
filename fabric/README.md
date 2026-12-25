@@ -1,6 +1,6 @@
-# Capas de datos en Fabric: ventas, pedidos, finanzas, costes y calidad
+# Capas de datos en Fabric: ventas, pedidos, finanzas, costes, compras y calidad
 
-Código de las fases 1 y 2 y de la parte de calidad de la fase 3. Lleva ventas, clientes, pedidos, contabilidad, presupuesto, producción, costes, no conformidades y reclamaciones de IAC de punta a punta: desde el CSV de origen hasta un modelo en estrella listo para Power BI. También prepara las tablas de la seguridad por filas.
+Código de las fases 1 y 2 y de la parte de calidad de la fase 3. Lleva ventas, clientes, pedidos, contabilidad, presupuesto, producción, costes, compras de materia prima, no conformidades y reclamaciones de IAC de punta a punta: desde el CSV de origen hasta un modelo en estrella listo para Power BI. También prepara las tablas de la seguridad por filas.
 
 Diseño general en [arquitectura-fabric](../docs/02-arquitectura/arquitectura-fabric.md).
 
@@ -36,6 +36,8 @@ CSV de origen → bronze → silver → gold
 | `dim_defecto` | Catálogo de defectos del QMS, con su categoría |
 | `fact_no_conformidades` | Una no conformidad interna, ligada a pedido, cliente y artículo, con coste de chatarra o de retrabajo |
 | `fact_reclamaciones` | Una reclamación de cliente, con piezas confirmadas, estado y coste (reposición, logística y cargo) |
+| `dim_proveedor` y `dim_material` | Proveedores y materias primas |
+| `fact_compras` | Una entrega de materia prima, con kilos, precio pagado, precio estándar del año y si llegó a tiempo |
 | `seguridad_cliente` | Qué clientes ve cada usuario. La usa el rol Comercial |
 | `seguridad_planta` | Qué plantas ve cada usuario. La usa el rol Planta |
 | `fact_calidad_dato` | Resultado de las reglas de calidad: última ejecución por lote, tabla y regla, con filas revisadas y afectadas |
@@ -110,6 +112,25 @@ El coste real de todos los artículos suma lo mismo que la contabilidad, mes a m
 
 Las piezas de chatarra del QMS son las mismas que las rechazadas en `fact_produccion`. La prueba local comprueba que cuadran por mes y artículo.
 
+## Precio y consumo de la materia prima
+
+El coste real de la materia prima se separa del estándar por dos motivos:
+
+```
+precio  = importe pagado − kilos comprados × precio estándar
+consumo = kilos comprados × precio estándar − estándar de las piezas buenas
+```
+
+| Año | Precio | Consumo | Total |
+|---|---|---|---|
+| 2024 | 23.643 € | 466.319 € | 489.962 € |
+| 2025 | −180.819 € | 484.545 € | 303.727 € |
+| 2026 | 196.385 € | 475.415 € | 671.800 € |
+
+- Las compras suman la cuenta 600 de contabilidad, por mes y planta.
+- El consumo incluye el material de las piezas rechazadas: el estándar solo cuenta las buenas. Por eso está cerca del 1,6 % todos los años, como el rechazo.
+- El precio de cada material y año lo fija el generador (`DESVIO_PRECIO`). El consumo no se fija: es lo que queda.
+
 ## Previsión de demanda
 
 La demanda son las **piezas pedidas**, en el mes en que el cliente quiere recibirlas.
@@ -168,6 +189,10 @@ La demanda son las **piezas pedidas**, en el mes en que el cliente quiere recibi
 | No conformidades | Disposición distinta de chatarra o retrabajo | A cuarentena con su motivo |
 | Reclamaciones | Más piezas confirmadas que reclamadas, estado desconocido | A cuarentena con su motivo |
 | No conformidades y reclamaciones | Mismo número repetido | Se conserva una, entre las filas válidas |
+| Compras | Fecha en dd/mm/aaaa, código de material en minúsculas o con espacios | Se convierte |
+| Compras | Fecha, cantidad o precio inválidos, recepción anterior al pedido, importe que no es cantidad por precio | A cuarentena con su motivo |
+| Compras | Proveedor, material, planta o precio estándar inexistente | A cuarentena con su motivo |
+| Compras | Entrega repetida | Se conserva una, entre las filas válidas |
 
 Cada ejecución guarda en `silver.dq_resultados` cuántas filas revisó y cuántas afectó cada regla.
 
@@ -191,11 +216,12 @@ La prueba hace tres cargas:
    Además comprueba escandallos, producción y asignaciones: silver igual que la referencia, cuarentena y duplicados detectados, tablas de seguridad, que el **coste real de producción cuadra con la contabilidad mes a mes** y que el coste variable de cada venta es menor que su coste estándar.
    Y de la fase 3: no conformidades y reclamaciones igual que la referencia, cada fila mala en su motivo, que la **chatarra cuadra con el rechazo de producción**, y que el PPM y el coste de no calidad coinciden con un cálculo aparte hecho con pandas.
    Y la **previsión de demanda**: ventana de meses, cartera y demanda real iguales que los pedidos, piezas previstas iguales que un cálculo aparte en pandas que solo usa los datos de cada corte, y error menor que el de repetir el año anterior.
-4. **Lote 3**: añade a propósito filas malas en asientos, presupuesto, no conformidades y reclamaciones (fecha rota, importe vacío o negativo, claves que no existen, mes 13, clave repetida, estado desconocido) y comprueba que cada una cae en su motivo de cuarentena y no contamina silver. Los datos sintéticos no traen estos errores, por eso se inyectan aquí.
+   Y las **compras**: igual que la referencia, cada fila mala en su motivo, que **cuadran con la cuenta 600** por mes y planta, y que precio y consumo suman el sobrecoste de materia prima.
+4. **Lote 3**: añade a propósito filas malas en asientos, presupuesto, no conformidades, reclamaciones y compras (fecha rota, importe vacío o negativo, claves que no existen, mes 13, clave repetida, estado desconocido) y comprueba que cada una cae en su motivo de cuarentena y no contamina silver. Los datos sintéticos no traen estos errores, por eso se inyectan aquí.
 
-Resultado esperado: todas las comprobaciones correctas (107).
+Resultado esperado: todas las comprobaciones correctas (118).
 
-> **Probado el 2026-12-22** con PySpark 3.5 y Java 21: 107 de 107, incluidas las 17 de costes y seguridad que estaban sin ejecutar. Los CSV de `powerbi/datos` que se habían calculado con pandas coinciden con la exportación de Spark, salvo redondeo (menos de 0,0001 €).
+> **Probado el 2026-12-25** con PySpark 3.5 y Java 21: 118 de 118, incluidas las 17 de costes y seguridad que estaban sin ejecutar. Los CSV de `powerbi/datos` que se habían calculado con pandas coinciden con la exportación de Spark, salvo redondeo (menos de 0,0001 €).
 
 ## Llevarlo a Fabric
 
@@ -228,5 +254,6 @@ El script `gold/warehouse_gold.sql` se regenera con `python3 -m fabric.gold.gold
 - El pedido no trae descuento. La entrada de pedidos lo estima con el descuento pactado del cliente en la fecha del pedido, así que es una estimación del neto.
 - El modelo contable es simple: no hay balance, ni amortización calculada, ni cierre por periodos. Los gastos están repartidos por centro de coste con porcentajes fijos del generador.
 - El coste real se reparte a nivel de empresa, no de planta: la contabilidad sintética imputa las compras de materia prima a partes iguales entre las dos plantas. Cuando el ERP impute por planta, basta con añadir la planta al reparto de `fact_produccion.sql`.
+- No hay existencias de materia prima: lo que se compra en el mes se consume en el mes. Por eso el consumo solo es fiable por año o trimestre, no mes a mes.
 - La producción del mes es lo vendido ese mes más el rechazo: no hay stock de producto terminado.
 - Si dos filas válidas del presupuesto chocan en la clave con importes distintos, se conserva la de menor importe. Falta decidir con finanzas cómo tratar ese conflicto.

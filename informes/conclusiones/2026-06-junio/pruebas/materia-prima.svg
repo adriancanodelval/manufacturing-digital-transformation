@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 128" width="860" height="128" font-family="Segoe UI, Arial, sans-serif" font-size="14">
+<rect width="860" height="128" fill="#FFFFFF"/>
+<text x="16" y="28" font-size="16" font-weight="600" fill="#13293D">Materia prima: efecto en el EBITDA de precio y consumo</text>
+<text x="178" y="69" text-anchor="end" fill="#64748B">Precio</text>
+<rect x="426.4" y="54" width="98.6" height="22" rx="3" fill="#D64545"/>
+<text x="418.4" y="69" text-anchor="end" fill="#334155">−123.316 €</text>
+<text x="178" y="103" text-anchor="end" fill="#64748B">Consumo</text>
+<rect x="285.0" y="88" width="240.0" height="22" rx="3" fill="#D64545"/>
+<text x="277.0" y="103" text-anchor="end" fill="#334155">−300.050 €</text>
+</svg>

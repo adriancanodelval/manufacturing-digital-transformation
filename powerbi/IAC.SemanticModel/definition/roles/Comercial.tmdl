@@ -22,6 +22,10 @@ role Comercial
 
 	tablePermission fact_reclamaciones = FALSE ()
 
+	tablePermission fact_compras = FALSE ()
+
+	tablePermission dim_proveedor = FALSE ()
+
 	tablePermission dim_articulo
 
 		columnPermission coste_estandar

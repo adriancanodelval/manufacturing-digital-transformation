@@ -1,0 +1,31 @@
+table dim_proveedor
+	lineageTag: bb964776-d9fa-5af4-80e8-bfda134d532b
+
+	column proveedor_id
+		dataType: string
+		isHidden
+		lineageTag: 3798be65-d8bc-59b2-baad-d4b88594cc2c
+		summarizeBy: none
+		sourceColumn: proveedor_id
+
+	column proveedor
+		dataType: string
+		lineageTag: b97a6990-3a72-54d4-9740-f26253c564c2
+		summarizeBy: none
+		sourceColumn: proveedor
+
+	column pais_proveedor
+		dataType: string
+		lineageTag: 66fe7828-eb48-5683-beaf-5c8456421a15
+		summarizeBy: none
+		sourceColumn: pais_proveedor
+
+	partition dim_proveedor = m
+		mode: import
+		source =
+				let
+				    Origen = Csv.Document(Web.Contents(RutaDatos, [RelativePath = "dim_proveedor.csv"]), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Encabezados = Table.PromoteHeaders(Origen, [PromoteAllScalars=true]),
+				    Tipos = Table.TransformColumnTypes(Encabezados, {{"proveedor_id", type text}, {"proveedor", type text}, {"pais_proveedor", type text}}, "en-US")
+				in
+				    Tipos

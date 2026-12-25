@@ -953,6 +953,85 @@ table _Medidas
 		displayFolder: Conclusiones
 		lineageTag: 10e73779-1ceb-5cb8-87ff-7af47b47b7f9
 
+	measure 'Compras' =
+			SUM ( fact_compras[importe] )
+		formatString: #,0
+		displayFolder: Compras
+		lineageTag: b195030b-77dd-54fc-9324-8a0a0efc985a
+
+	measure 'Compras a precio estándar' =
+			SUM ( fact_compras[importe_estandar] )
+		formatString: #,0
+		displayFolder: Compras
+		lineageTag: c123ddaf-a5b4-5d35-af34-1b18ac255b31
+
+	measure 'Kilos comprados' =
+			SUM ( fact_compras[cantidad_kg] )
+		formatString: #,0
+		displayFolder: Compras
+		lineageTag: 8cf2ac1e-3572-5c74-bc01-9bf67eda5d15
+
+	measure 'Precio medio de compra' =
+			DIVIDE ( [Compras], [Kilos comprados] )
+		formatString: #,0.000
+		displayFolder: Compras
+		lineageTag: 3008df92-555a-55c4-b24d-a931daaa4197
+
+	measure 'Precio estándar de compra' =
+			DIVIDE ( [Compras a precio estándar], [Kilos comprados] )
+		formatString: #,0.000
+		displayFolder: Compras
+		lineageTag: 68584c37-3967-59d9-8c01-f75898e50709
+
+	measure 'Sobrecoste por precio' =
+			[Compras] - [Compras a precio estándar]
+		formatString: #,0
+		displayFolder: Compras
+		lineageTag: cc83b418-2607-5a5e-82a6-596006a60ef1
+
+	measure 'Sobrecoste por precio %' =
+			DIVIDE ( [Sobrecoste por precio], [Compras a precio estándar] )
+		formatString: 0.0%
+		displayFolder: Compras
+		lineageTag: 3e05b300-777c-566e-9f94-47d129262a60
+
+	measure 'Sobrecoste por consumo' =
+			IF (
+				NOT ISEMPTY ( ALL ( fact_compras ) ) && NOT ISFILTERED ( dim_proveedor )
+					&& NOT ISFILTERED ( dim_material ) && NOT ISFILTERED ( dim_planta ),
+				[Compras a precio estándar] - [Coste estándar materia prima]
+			)
+		formatString: #,0
+		displayFolder: Compras
+		lineageTag: d88652e9-121a-5804-9579-ce761f9cd851
+
+	measure 'Entregas' =
+			COUNTROWS ( fact_compras )
+		formatString: #,0
+		displayFolder: Compras
+		lineageTag: 8715c636-a534-5315-952e-1c2cb415c3f6
+
+	measure 'Entregas a tiempo %' =
+			DIVIDE ( SUM ( fact_compras[a_tiempo] ), [Entregas] )
+		formatString: 0.0%
+		displayFolder: Compras
+		lineageTag: 182ab30e-f12c-5a05-b1e1-173212f19880
+
+	measure 'Plazo de entrega' =
+			AVERAGE ( fact_compras[plazo_dias] )
+		formatString: 0
+		displayFolder: Compras
+		lineageTag: 7973540a-0a17-5d20-8cd0-ca68f3ff4fbf
+
+	measure 'Peso de los 3 mayores proveedores' =
+			DIVIDE (
+				SUMX ( TOPN ( 3, VALUES ( dim_proveedor[proveedor_id] ), [Compras] ), [Compras] ),
+				[Compras]
+			)
+		formatString: 0.0%
+		displayFolder: Compras
+		lineageTag: 537b85b5-31b5-5d13-bae4-bf5c094409df
+
 	measure 'Ahorro en materia prima' =
 			VAR anterior = CALCULATE ( [Sobrecoste de materia prima %], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( dim_fecha[fecha] ), dim_fecha[es_cerrado] = 1 ) ) )
 			RETURN IF (
@@ -1072,6 +1151,20 @@ table _Medidas
 		isHidden
 		displayFolder: Formato
 		lineageTag: a67206d9-b0f9-5a67-be2a-ced57865b1b3
+
+	measure 'Color Sobrecoste por precio' =
+			VAR v = [Sobrecoste por precio]
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#13293D", v > 0, "#D64545", "#22A06B" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: b79b93a9-2463-5162-b330-c6c653ac3346
+
+	measure 'Color Sobrecoste por precio en banda' =
+			VAR v = [Sobrecoste por precio]
+			RETURN SWITCH ( TRUE (), ISBLANK ( v ) || v = 0, "#C7D7E8", v > 0, "#FDA4AF", "#6EE7B7" )
+		isHidden
+		displayFolder: Formato
+		lineageTag: c5f374a4-4c6c-504f-96ea-19232f68b77f
 
 	measure 'Estado Diferencia contabilidad - ventas' =
 			IF ( ABS ( [Diferencia contabilidad - ventas] ) < 1, "✔ Cuadra", "✖ Revisar" )

@@ -37,7 +37,10 @@ python3 generate.py --out output --seed 42
 | `dim_defecto` | Catálogo de defectos del QMS | 8 |
 | `no_conformidades` | No conformidades internas (chatarra y retrabajo), ligadas a línea de pedido y cliente | 6.600 |
 | `reclamaciones` | Reclamaciones de cliente, ligadas a línea de pedido, factura y cliente | 260 |
-| `errores_inyectados` | Registro de los errores de calidad introducidos | 296 |
+| `dim_proveedor`, `dim_material` | Proveedores y materias primas | 9 y 8 |
+| `precios_estandar` | Precio estándar por kilo de cada material y año | 24 |
+| `compras` | Entregas de materia prima | 2.000 |
+| `errores_inyectados` | Registro de los errores de calidad introducidos | 320 |
 
 ## Cifras de referencia (semilla 42, sin errores)
 
@@ -65,6 +68,7 @@ python3 generate.py --out output --seed 42
 - **No conformidades**: por cada artículo y mes con rechazo hay una de chatarra, con las mismas piezas que rechaza producción. Además, un 10 % de los lotes en Logroño y un 16 % en Calahorra tienen piezas que se recuperan con retrabajo. Cada una se asigna a una línea de pedido servida ese mes.
 - **Reclamaciones**: acaba en reclamación cerca del 2 % de las líneas facturadas de Logroño y del 3,2 % de las de Calahorra, entre 3 y 45 días después de la factura, con una mejora del 10 % anual en la frecuencia. Las aceptadas llevan logística y cargo del cliente. Las rechazadas no suman piezas ni coste. Las que no se han cerrado al final de 2026 quedan abiertas.
 - **Usuarios ficticios**: seis comerciales con cartera por mercado, un director comercial que ve todo y dos jefes de planta, con el dominio reservado `iac.example`.
+- **Compras**: cada mes y planta suman la cuenta 600 de contabilidad. No hay existencias. El precio de cada material se separa del estándar lo que fija `DESVIO_PRECIO`: en 2025 se compra por debajo y en 2026 por encima, sobre todo la chapa. El consumo sale por diferencia y queda cerca del 1,6 %, como el rechazo. Cada proveedor tiene su plazo y su parte de entregas tarde.
 - **Presupuesto**: los ingresos se presupuestan un 3 % por encima de lo real. Los gastos siguen al presupuesto de ingresos (si se prevé vender más, se prevé gastar más) con un ruido del 3 % por línea. Resultado: el EBITDA real queda entre un 4 % y un 10 % por debajo del presupuestado cada año, con meses mejores y peores.
 
 ## Errores de calidad inyectados
@@ -82,10 +86,11 @@ Si no se usa `--sin-errores`, se introducen errores realistas para practicar las
 | `asignacion_clientes` | Usuario en mayúsculas y con espacios, cliente inexistente, filas repetidas |
 | `no_conformidades` | Unidades a cero, pedido inexistente, código de defecto en minúsculas y con espacios, filas repetidas |
 | `reclamaciones` | Más piezas confirmadas que reclamadas, pedido inexistente, cliente distinto del pedido, fecha en formato `dd/mm/aaaa`, filas repetidas |
+| `compras` | Cantidad a cero, importe que no es cantidad por precio, proveedor inexistente, fecha en formato `dd/mm/aaaa`, código de material en minúsculas, filas repetidas |
 
-Los errores de escandallos, producción, asignaciones, no conformidades y reclamaciones (salvo los de formato) se **añaden** como filas nuevas: no sustituyen a ninguna buena. Así silver debe dar lo mismo que los datos sin errores.
+Los errores de escandallos, producción, compras, asignaciones, no conformidades y reclamaciones (salvo los de formato) se **añaden** como filas nuevas: no sustituyen a ninguna buena. Así silver debe dar lo mismo que los datos sin errores.
 
-Escandallos, producción y asignaciones usan su propio generador aleatorio (semilla + 1000), y no conformidades y reclamaciones el suyo (semilla + 2000). Las tablas anteriores salen idénticas a las de versiones previas del generador.
+Escandallos, producción y asignaciones usan su propio generador aleatorio (semilla + 1000), no conformidades y reclamaciones el suyo (semilla + 2000), y compras otro (semilla + 3000). Las tablas anteriores salen idénticas a las de versiones previas del generador.
 
 Con errores, los ingresos contables ya no cuadran con las ventas por los duplicados. Es intencionado: la capa silver debe detectarlo.
 
