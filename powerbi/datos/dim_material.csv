@@ -1,0 +1,9 @@
+material_id,material,grupo_material
+MAT-01,Barra de acero al carbono,Acero en barra
+MAT-02,Barra de acero inoxidable,Acero en barra
+MAT-03,Barra de aluminio,Aluminio
+MAT-04,Pieza de fundición en bruto,Fundición
+MAT-05,Chapa de acero laminada en frío,Acero en chapa
+MAT-06,Chapa de acero galvanizada,Acero en chapa
+MAT-07,Tubo de acero,Acero en tubo
+MAT-08,Hilo de soldadura,Consumible

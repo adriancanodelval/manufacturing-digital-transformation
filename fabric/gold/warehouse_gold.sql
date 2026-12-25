@@ -104,6 +104,24 @@ SELECT
     d.categoria
 FROM lh_silver.dbo.defectos AS d;
 
+DROP TABLE IF EXISTS wh_gold.dbo.dim_proveedor;
+CREATE TABLE wh_gold.dbo.dim_proveedor AS
+-- Dimensión de proveedores de materia prima. Una fila por proveedor.
+SELECT
+    p.proveedor_id,
+    p.nombre AS proveedor,
+    p.pais   AS pais_proveedor
+FROM lh_silver.dbo.proveedores AS p;
+
+DROP TABLE IF EXISTS wh_gold.dbo.dim_material;
+CREATE TABLE wh_gold.dbo.dim_material AS
+-- Dimensión de materias primas. Una fila por material.
+SELECT
+    m.material_id,
+    m.descripcion AS material,
+    m.grupo       AS grupo_material
+FROM lh_silver.dbo.materiales AS m;
+
 DROP TABLE IF EXISTS wh_gold.dbo.seguridad_cliente;
 CREATE TABLE wh_gold.dbo.seguridad_cliente AS
 -- Seguridad por filas: qué clientes ve cada usuario. Una fila por usuario y cliente.
@@ -577,6 +595,33 @@ INNER JOIN wh_gold.dbo.dim_articulo AS a
         ON a.articulo_id = r.articulo_id
        AND r.fecha_reclamacion >= a.effective_from
        AND r.fecha_reclamacion <= a.effective_to;
+
+DROP TABLE IF EXISTS wh_gold.dbo.fact_compras;
+CREATE TABLE wh_gold.dbo.fact_compras AS
+-- Hecho de compras de materia prima. Una fila por entrega recibida.
+-- importe_estandar = los mismos kilos al precio estándar de ese año.
+-- importe - importe_estandar es lo que se paga de más o de menos por el precio.
+-- El resto del sobrecoste de materia prima es consumo: importe_estandar menos el
+-- estándar de fact_produccion, que solo cuenta el material de las piezas buenas.
+SELECT
+    c.compra_id,
+    c.fecha_pedido,
+    c.fecha_prevista,
+    c.fecha_recepcion,
+    c.proveedor_id,
+    c.material_id,
+    c.planta_id,
+    c.cantidad_kg,
+    c.precio_kg,
+    e.precio_estandar,
+    c.importe,
+    c.cantidad_kg * e.precio_estandar                                    AS importe_estandar,
+    DATEDIFF(day, c.fecha_pedido, c.fecha_recepcion)                     AS plazo_dias,
+    CASE WHEN c.fecha_recepcion <= c.fecha_prevista THEN 1 ELSE 0 END    AS a_tiempo
+FROM lh_silver.dbo.compras AS c
+INNER JOIN lh_silver.dbo.precios_estandar AS e
+        ON e.material_id = c.material_id
+       AND e.anio = YEAR(c.fecha_recepcion);
 
 DROP TABLE IF EXISTS wh_gold.dbo.agg_margen_cliente_anio;
 CREATE TABLE wh_gold.dbo.agg_margen_cliente_anio AS

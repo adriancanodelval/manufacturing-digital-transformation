@@ -1,2 +1,2 @@
-mes,ebitda,ebitda_presupuesto,desviacion_ebitda,causa_principal,ahorro_materia_prima,ahorro_rechazo,mejora_precios,mejora_posible,ventas_sobre_presupuesto,sobrecoste_materia_prima,tasa_rechazo_peor_planta,clientes_margen_bajo
-2026-06,2931345.12,3425157.94,-493812.82,Aprovisionamientos,194660.81,77062.38,114087.87,385811.07,-0.0293,0.027,0.0195,12
+mes,ebitda,ebitda_presupuesto,desviacion_ebitda,causa_principal,ahorro_materia_prima,ahorro_rechazo,mejora_precios,mejora_posible,ventas_sobre_presupuesto,sobrecoste_materia_prima,sobrecoste_precio,sobrecoste_consumo,tasa_rechazo_peor_planta,clientes_margen_bajo
+2026-06,2931345.12,3425157.94,-493812.82,Aprovisionamientos,194660.81,77062.38,114087.87,385811.07,-0.0293,0.027,0.0079,0.0192,0.0195,12

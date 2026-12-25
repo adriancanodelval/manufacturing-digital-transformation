@@ -1,7 +1,7 @@
 # Dashboard Power BI de IAC
 
-Proyecto de Power BI (formato PBIP) con el modelo semántico y el informe de nueve páginas
-(Resumen ejecutivo, Conclusiones, Comercial, Previsión de demanda, Finanzas, Costes y producción, Calidad y reclamaciones, Calidad del dato y Control del modelo).
+Proyecto de Power BI (formato PBIP) con el modelo semántico y el informe de diez páginas
+(Resumen ejecutivo, Conclusiones, Comercial, Previsión de demanda, Finanzas, Costes y producción, Compras, Calidad y reclamaciones, Calidad del dato y Control del modelo).
 Los datos son sintéticos.
 
 ## Cómo abrirlo

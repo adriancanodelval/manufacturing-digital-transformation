@@ -11,12 +11,12 @@ Por qué el resultado se separa del presupuesto y tres decisiones para direcció
 
 ## Evolución
 
-| Hasta | Ventas frente al presupuesto | Materia prima sobre el estándar | Rechazo de la peor planta | Clientes con margen bajo |
-|---|---|---|---|---|
-| Diciembre de 2026 | −2,9 % | +2,2 % | 1,99 % | 12 |
-| Septiembre de 2026 | −3,1 % | +2,5 % | 1,97 % | 14 |
-| Junio de 2026 | −2,9 % | +2,7 % | 1,95 % | 12 |
-| Marzo de 2026 | −4,3 % | +4,0 % | 2,02 % | 13 |
+| Hasta | Ventas frente al presupuesto | Materia prima sobre el estándar | Por precio | Por consumo | Rechazo de la peor planta | Clientes con margen bajo |
+|---|---|---|---|---|---|---|
+| Diciembre de 2026 | −2,9 % | +2,2 % | +0,6 % | +1,5 % | 1,99 % | 12 |
+| Septiembre de 2026 | −3,1 % | +2,5 % | +0,6 % | +1,9 % | 1,97 % | 14 |
+| Junio de 2026 | −2,9 % | +2,7 % | +0,8 % | +1,9 % | 1,95 % | 12 |
+| Marzo de 2026 | −4,3 % | +4,0 % | +1,0 % | +3,0 % | 2,02 % | 13 |
 
 Las cifras van de enero al mes indicado. Los importes crecen durante el año; los porcentajes sí se pueden comparar entre trimestres.
 

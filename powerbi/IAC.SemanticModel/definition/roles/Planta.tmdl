@@ -19,6 +19,10 @@ role Planta
 
 	tablePermission fact_presupuesto = FALSE ()
 
+	tablePermission fact_compras = FALSE ()
+
+	tablePermission dim_proveedor = FALSE ()
+
 	tablePermission dim_cliente
 
 		columnPermission condiciones_pago_dias

@@ -25,7 +25,14 @@ En *Ingresos* está lo que se pierde o se gana por la diferencia de ventas. En c
 
 La materia prima ha costado 294.363 € más que el estándar (+4,0 %). En los mismos meses del año anterior la diferencia fue del +0,4 %.
 
-**Qué hacer:** Renegociar los contratos de materia prima y volver al nivel del año anterior.
+- **Precio:** +74.164 €. Lo que se paga de más o de menos por kilo.
+- **Consumo:** +220.199 €. Los kilos que se gastan de más. Incluye el material de las piezas rechazadas.
+
+Lo que empeora frente al año anterior es sobre todo el consumo: el precio pasa del −0,6 % al +1,0 % y el consumo, del +1,0 % al +3,0 %.
+
+![Precio y consumo](pruebas/materia-prima.svg)
+
+**Qué hacer:** Revisar en planta en qué se van los kilos de más: rechazo, recortes y mermas.
 
 ### 2. Bajar el rechazo de Calahorra al nivel de Logroño
 
@@ -50,9 +57,11 @@ Calahorra rechaza el 2,02 % de lo que fabrica y Logroño, el 1,22 %. Los defecto
 |---|---|---|
 | La suma de las causas es la desviación del EBITDA | 0,00 € | Cuadra |
 | Las ventas coinciden con la contabilidad | 0,00 € | Cuadra |
+| Las compras coinciden con la contabilidad | 0,00 € | Cuadra |
+| Precio y consumo suman el sobrecoste de materia prima | 0,00 € | Cuadra |
 | La chatarra coincide con las piezas rechazadas | 0 piezas | Cuadra |
 
-Las tablas de donde sale cada cifra están en [`pruebas/`](pruebas/): [causas](pruebas/causas.csv), [materia prima](pruebas/materia-prima.csv), [rechazo](pruebas/rechazo.csv) y [precios](pruebas/precios.csv).
+Las tablas de donde sale cada cifra están en [`pruebas/`](pruebas/): [causas](pruebas/causas.csv), [materia prima](pruebas/materia-prima.csv), [compras por material](pruebas/compras-material.csv), [compras por proveedor](pruebas/compras-proveedor.csv), [rechazo](pruebas/rechazo.csv) y [precios](pruebas/precios.csv).
 
 Los efectos son estimaciones: suponen que cada objetivo se cumple entero y que los clientes compran lo mismo.
 

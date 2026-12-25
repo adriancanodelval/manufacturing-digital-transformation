@@ -52,6 +52,22 @@ def carpeta_mes(mes: pd.Period) -> str:
     return f"{mes}-{MESES[mes.month - 1]}"
 
 
+def _precio_y_consumo(compras: pd.DataFrame, materia: pd.DataFrame) -> dict | None:
+    """Reparte el sobrecoste de materia prima: pagar más por kilo o gastar más kilos."""
+    if materia.empty:
+        return None
+    estandar = materia.estandar_materia_prima.sum()
+    precio = compras.sobrecoste_precio.sum()
+    consumo = compras.importe_estandar.sum() - estandar
+    return {"precio": precio, "consumo": consumo, "precio_pct": precio / estandar, "consumo_pct": consumo / estandar}
+
+
+def _por_sobrecoste(compras: pd.DataFrame, campo: str) -> pd.DataFrame:
+    columnas = ["cantidad_kg", "importe", "importe_estandar", "sobrecoste_precio"]
+    return (compras.groupby(campo)[columnas].sum().sort_values("sobrecoste_precio", ascending=False)
+            .reset_index())
+
+
 def calcula(datos: Path, mes: pd.Period) -> dict:
     """Tablas de prueba y totales, con datos del año hasta `mes`."""
     def lee(tabla, fecha=None):
@@ -89,6 +105,11 @@ def calcula(datos: Path, mes: pd.Period) -> dict:
     actual, anterior = materia
     sobre = actual.sobrecoste.sum() / actual.estandar_materia_prima.sum()
     sobre_ant = anterior.sobrecoste.sum() / anterior.estandar_materia_prima.sum() if len(anterior) else None
+    compras = lee("fact_compras", "fecha_recepcion").merge(
+        pd.read_csv(datos / "dim_material.csv"), on="material_id").merge(
+        pd.read_csv(datos / "dim_proveedor.csv"), on="proveedor_id")
+    compras["sobrecoste_precio"] = compras.importe - compras.importe_estandar
+    reparto = [_precio_y_consumo(entre(compras, atras), p) for atras, p in ((0, actual), (12, anterior))]
     ahorro_materia = (max(0.0, (sobre - sobre_ant) * actual.estandar_materia_prima.sum())
                       if sobre_ant is not None else 0.0)
 
@@ -126,7 +147,9 @@ def calcula(datos: Path, mes: pd.Period) -> dict:
         "ventas": pyg.ingresos.sum(), "actividad": actividad, "causas": causas,
         "meses_bajo_ppto": int((pyg.ingresos < pyg.ingresos_presupuesto).sum()), "meses": len(pyg),
         "materia": actual.join(anterior.sobrecoste.rename("sobrecoste_anio_anterior")).reset_index(),
-        "sobre": sobre, "sobre_ant": sobre_ant,
+        "sobre": sobre, "sobre_ant": sobre_ant, "reparto": reparto[0], "reparto_ant": reparto[1],
+        "materiales": _por_sobrecoste(entre(compras), "material"),
+        "proveedores": _por_sobrecoste(entre(compras), "proveedor"),
         "rechazo": rechazo.sort_values("ahorro", ascending=False), "defectos": defectos,
         "tasa": tasa.rename(index=plantas), "precios": precios,
         "mayor_cliente": nombres[mayor], "peso_mayor": por_cliente.importe_neto[mayor] / por_cliente.importe_neto.sum(),
@@ -135,6 +158,10 @@ def calcula(datos: Path, mes: pd.Period) -> dict:
         "comprobaciones": {
             "La suma de las causas es la desviación del EBITDA": (causas.efecto_ebitda.sum() - desviacion, "€"),
             "Las ventas coinciden con la contabilidad": (ventas.importe_neto.sum() - pyg.ingresos.sum(), "€"),
+            "Las compras coinciden con la contabilidad":
+                (entre(compras).importe.sum() - ppto.importe_real["Aprovisionamientos"], "€"),
+            "Precio y consumo suman el sobrecoste de materia prima":
+                (reparto[0]["precio"] + reparto[0]["consumo"] - actual.sobrecoste.sum(), "€"),
             "La chatarra coincide con las piezas rechazadas":
                 (nc.unidades_chatarra.sum() - fabricado.unidades_rechazadas.sum(), "piezas")},
     }
@@ -186,6 +213,29 @@ def decisiones(r: dict) -> list[tuple[str, str, str, str, str]]:
         motivo_materia += f" En los mismos meses del año anterior la diferencia fue del {pct(r['sobre_ant'], True)}."
     else:
         motivo_materia += " No hay año anterior con el que comparar."
+    hoy, antes = r["reparto"], r["reparto_ant"]
+    motivo_materia += (f"\n\n- **Precio:** {euros(hoy['precio'], True)}. Lo que se paga de más o de menos por kilo."
+                       f"\n- **Consumo:** {euros(hoy['consumo'], True)}. Los kilos que se gastan de más. "
+                       "Incluye el material de las piezas rechazadas.")
+    sube_precio = hoy["precio_pct"] - (antes["precio_pct"] if antes else 0)
+    sube_consumo = hoy["consumo_pct"] - (antes["consumo_pct"] if antes else 0)
+    if antes and r["mejoras"]["Materia prima"] >= 1:
+        if sube_precio >= sube_consumo:
+            causa = "es el precio" if sube_consumo <= 0 else "es sobre todo el precio"
+        else:
+            causa = "es el consumo" if sube_precio <= 0 else "es sobre todo el consumo"
+        motivo_materia += (f"\n\nLo que empeora frente al año anterior {causa}: el precio pasa del "
+                           f"{pct(antes['precio_pct'], True)} al {pct(hoy['precio_pct'], True)} y el consumo, del "
+                           f"{pct(antes['consumo_pct'], True)} al {pct(hoy['consumo_pct'], True)}.")
+    material, proveedor = r["materiales"].iloc[0], r["proveedores"].iloc[0]
+    if sube_precio >= sube_consumo:
+        motivo_materia += (f"\n\nEl material que más encarece la compra: {material.material.lower()} "
+                           f"({euros(material.sobrecoste_precio, True)}). El proveedor: {proveedor.proveedor} "
+                           f"({euros(proveedor.sobrecoste_precio, True)}).")
+        accion_materia = (f"Renegociar la compra de {material.material.lower()}, empezando por {proveedor.proveedor}, "
+                          "o repartirla entre más proveedores.")
+    else:
+        accion_materia = "Revisar en planta en qué se van los kilos de más: rechazo, recortes y mermas."
     peor, mejor = tasa.idxmax(), tasa.idxmin()
     motivo_rechazo = (f"{peor} rechaza el {miles(tasa[peor] * 100, 2)} % de lo que fabrica y {mejor}, el "
                       f"{miles(tasa[mejor] * 100, 2)} %. Los defectos que más cuestan en {peor}: "
@@ -200,7 +250,7 @@ def decisiones(r: dict) -> list[tuple[str, str, str, str, str]]:
         motivo_precios = f"Todos los clientes superan el {pct(MARGEN_MINIMO).replace(',0', '')} de margen bruto."
     return [
         ("Materia prima", "Frenar el sobrecoste de la materia prima", motivo_materia,
-         "Renegociar los contratos de materia prima y volver al nivel del año anterior.", "Compras"),
+         accion_materia, "Compras"),
         ("Rechazo", f"Bajar el rechazo de {peor} al nivel de {mejor}", motivo_rechazo,
          "Empezar por esos dos defectos y llevar a la planta los controles de la otra.", "Dirección de calidad"),
         ("Precios", "Revisar los precios de los clientes con poco margen", motivo_precios,
@@ -229,7 +279,8 @@ def texto(mes: pd.Period, r: dict) -> str:
     lineas += [f"| {i}. {t} | {euros(r['mejoras'][c])} | {quien} |" for i, (c, t, _, _, quien) in enumerate(lista, 1)]
     lineas += [f"| **Total** | **{euros(total)}** | |", "", "![Efecto de cada decisión](pruebas/decisiones.svg)"]
     for i, (clave, titulo, motivo, accion, _) in enumerate(lista, 1):
-        lineas += ["", f"### {i}. {titulo}", "", motivo, "",
+        prueba = ["![Precio y consumo](pruebas/materia-prima.svg)", ""] if clave == "Materia prima" else []
+        lineas += ["", f"### {i}. {titulo}", "", motivo, "", *prueba,
                    f"**Qué hacer:** {accion}" if r["mejoras"][clave] >= 1 else "**Con estos datos no hay mejora que calcular.**"]
     lineas += ["", "## A vigilar", "",
                f"- Las ventas han quedado por debajo del presupuesto en {r['meses_bajo_ppto']} de "
@@ -243,6 +294,7 @@ def texto(mes: pd.Period, r: dict) -> str:
                for n, (d, u) in r["comprobaciones"].items()]
     lineas += ["", "Las tablas de donde sale cada cifra están en [`pruebas/`](pruebas/): "
                "[causas](pruebas/causas.csv), [materia prima](pruebas/materia-prima.csv), "
+               "[compras por material](pruebas/compras-material.csv), [compras por proveedor](pruebas/compras-proveedor.csv), "
                "[rechazo](pruebas/rechazo.csv) y [precios](pruebas/precios.csv).",
                "", "Los efectos son estimaciones: suponen que cada objetivo se cumple entero y que los clientes "
                "compran lo mismo.",
@@ -265,11 +317,12 @@ def escribe_indice(carpeta: Path) -> None:
         lineas.append(f"| [{nombre_mes(pd.Period(r.mes, freq='M')).capitalize()}]({nombre}/conclusiones.md) | "
                       f"{euros(r.desviacion_ebitda, True)} | {r.causa_principal} | {euros(r.mejora_posible)} |")
         evolucion.append(f"| {nombre_mes(pd.Period(r.mes, freq='M')).capitalize()} | {pct(r.ventas_sobre_presupuesto, True)} | "
-                         f"{pct(r.sobrecoste_materia_prima, True)} | {miles(r.tasa_rechazo_peor_planta * 100, 2)} % | "
+                         f"{pct(r.sobrecoste_materia_prima, True)} | {pct(r.sobrecoste_precio, True)} | "
+                         f"{pct(r.sobrecoste_consumo, True)} | {miles(r.tasa_rechazo_peor_planta * 100, 2)} % | "
                          f"{r.clientes_margen_bajo} |")
     lineas += ["", "## Evolución", "",
-               "| Hasta | Ventas frente al presupuesto | Materia prima sobre el estándar | "
-               "Rechazo de la peor planta | Clientes con margen bajo |", "|---|---|---|---|---|", *evolucion,
+               "| Hasta | Ventas frente al presupuesto | Materia prima sobre el estándar | Por precio | Por consumo | "
+               "Rechazo de la peor planta | Clientes con margen bajo |", "|---|---|---|---|---|---|---|", *evolucion,
                "", "Las cifras van de enero al mes indicado. Los importes crecen durante el año; los porcentajes sí se "
                "pueden comparar entre trimestres.",
                "", "Cada carpeta guarda las pruebas de su trimestre, con los datos que había entonces.", ""]
@@ -298,18 +351,26 @@ def escribe(datos: Path, informes: Path, mes: pd.Period, primer_anio: int) -> Pa
         "ahorro_materia_prima": r["mejoras"]["Materia prima"], "ahorro_rechazo": r["mejoras"]["Rechazo"],
         "mejora_precios": r["mejoras"]["Precios"], "mejora_posible": sum(r["mejoras"].values()),
         "ventas_sobre_presupuesto": r["actividad"] - 1, "sobrecoste_materia_prima": r["sobre"],
+        "sobrecoste_precio": r["reparto"]["precio_pct"], "sobrecoste_consumo": r["reparto"]["consumo_pct"],
         "tasa_rechazo_peor_planta": r["tasa"].max(), "clientes_margen_bajo": len(r["precios"])}])
     for nombre, tabla in (("resumen", resumen), ("causas", r["causas"].rename_axis("grupo").reset_index()),
-                          ("materia-prima", r["materia"]), ("rechazo", r["rechazo"]), ("precios", r["precios"])):
+                          ("materia-prima", r["materia"]), ("compras-material", r["materiales"]),
+                          ("compras-proveedor", r["proveedores"]), ("rechazo", r["rechazo"]),
+                          ("precios", r["precios"])):
         # Dos decimales en euros y cuatro en tasas, márgenes y subidas.
         tasas = {c: 4 for c in ("tasa_rechazo", "margen", "subida", "ventas_sobre_presupuesto",
-                                "sobrecoste_materia_prima", "tasa_rechazo_peor_planta") if c in tabla}
+                                "sobrecoste_materia_prima", "sobrecoste_precio", "sobrecoste_consumo",
+                                "tasa_rechazo_peor_planta") if c in tabla}
         tabla.round({c: tasas.get(c, 2) for c in tabla.select_dtypes("float")}).to_csv(
             pruebas / f"{nombre}.csv", index=False, lineterminator="\n")
     (pruebas / "causas.svg").write_text(
         grafico("Efecto de cada causa en el EBITDA", list(causas.items()), signo=True), encoding="utf-8")
     (pruebas / "decisiones.svg").write_text(
         grafico("Efecto de cada decisión", list(r["mejoras"].items())), encoding="utf-8")
+    reparto = r["reparto"]
+    (pruebas / "materia-prima.svg").write_text(
+        grafico("Materia prima: efecto en el EBITDA de precio y consumo",
+                [("Precio", -reparto["precio"]), ("Consumo", -reparto["consumo"])], signo=True), encoding="utf-8")
     (destino / "conclusiones.md").write_text(texto(mes, r), encoding="utf-8")
     quita_antiguas(informes / "conclusiones", primer_anio)
     escribe_indice(informes / "conclusiones")

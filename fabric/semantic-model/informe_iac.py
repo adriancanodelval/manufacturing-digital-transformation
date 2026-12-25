@@ -344,7 +344,8 @@ def segmentadores(lista: list[tuple]) -> list[dict]:
 ABREVIADAS = {"Ventas netas", "EBITDA real", "Entrada de pedidos", "Ingresos real", "EBITDA presupuesto",
               "Desviación EBITDA", "Unidades producidas", "Coste de no calidad",
               "Importe previsto 6 meses", "Piezas previstas 6 meses", "Importe en cartera 6 meses",
-              "Ahorro en materia prima", "Ahorro en rechazo", "Mejora en precios", "Mejora posible"}
+              "Ahorro en materia prima", "Ahorro en rechazo", "Mejora en precios", "Mejora posible",
+              "Compras", "Sobrecoste por precio", "Sobrecoste por consumo"}
 
 
 def _tarjeta(nombre, x, y, ancho, alto, medida, tam, color, z, abreviar=False) -> dict:
@@ -450,15 +451,20 @@ def barras(nombre, x, y, ancho, alto, titulo, subtitulo, categoria, medida, unid
 
 
 def columnas(nombre, x, y, ancho, alto, titulo, subtitulo, categoria, colores, apiladas=False,
-             unidades=None, decimales=None, nombres=None):
+             unidades=None, decimales=None, nombres=None, etiquetas=False):
     """Columnas agrupadas o apiladas; colores = {medida: color}, nombres = {medida: texto de la leyenda}."""
     ejes = _ejes(True)
+    # Un eje de años es un número: sin esto, Power BI lo dibuja como una escala continua.
+    ejes["categoryAxis"][0]["properties"].update(_props(axisType="Categorical")["properties"])
     if unidades is not None:
         ejes["valueAxis"][0]["properties"].update(
             _props(labelDisplayUnits=unidades, labelPrecision=decimales or 0)["properties"])
+    objetos = {**ejes, "legend": LEYENDA, "dataPoint": _series(colores)}
+    if etiquetas:
+        objetos["labels"] = _etiquetas(unidades, decimales)
     return visual(nombre, "columnChart" if apiladas else "clusteredColumnChart", x, y, ancho, alto,
                   _consulta(categoria, [med(m, (nombres or {}).get(m)) for m in colores]),
-                  objetos={**ejes, "legend": LEYENDA, "dataPoint": _series(colores)},
+                  objetos=objetos,
                   contenedor=_caja(titulo, subtitulo))
 
 
@@ -682,11 +688,11 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
         cascada("causas", xa, y1, wa, h1, "Por qué se desvía el EBITDA",
                 "Miles de euros. Ingresos: por vender menos. Gastos: gastado de más para esas ventas",
                 col("dim_cuenta", "grupo", "Grupo"), "Efecto en EBITDA"),
-        columnas("materia_prima", xb, y1, wb, h1, "1. Materia prima por encima del estándar",
-                 "Miles de euros por mes", mes,
-                 {"Sobrecoste de materia prima": AZUL_IAC, "Sobrecoste de materia prima año anterior": NARANJA},
-                 unidades=MILES, nombres={"Sobrecoste de materia prima": "Este año",
-                                          "Sobrecoste de materia prima año anterior": "Año anterior"}),
+        columnas("materia_prima", xb, y1, wb, h1, "1. Materia prima: ¿precio o consumo?",
+                 "Miles de euros por encima del estándar, por año", col("dim_fecha", "anio", "Año"),
+                 {"Sobrecoste por consumo": CIAN, "Sobrecoste por precio": NARANJA},
+                 unidades=MILES, nombres={"Sobrecoste por consumo": "Consumo: gastar más kilos",
+                                          "Sobrecoste por precio": "Precio: pagar más por kilo"}, etiquetas=True),
         tabla("rechazo", xa, y2, wa, h2, "2. Rechazo por planta y familia",
               "Ahorro si cada planta rechazara lo mismo que la mejor", [ciudad, familia],
               ["Tasa de rechazo %", med("Coste de chatarra", "Chatarra (€)"), med("Ahorro en rechazo", "Ahorro (€)")],
@@ -756,6 +762,39 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
               orden=_orden("Unidades buenas"), barras_en=["Unidades buenas", "Tasa de rechazo %"]),
         barras("contribucion_familia", xd, y2, wd, h2, "Margen de contribución", "% por familia",
                familia, "Margen de contribución %", dentro=True),
+    ]
+
+    # Compras de materia prima
+    (xa, wa), (xb, wb) = _cols(1, 1)
+    (xc, wc), (xd, wd) = _cols(1, 1)
+    compras = [
+        *cabecera("Compras", "Precio de la materia prima y cumplimiento de los proveedores"),
+        *segmentadores([seg_anio, seg_planta, ("seg_material", "dim_material", "grupo_material", "Material")]),
+        *banda([_kpi("Compras", "euro", "materia prima recibida"),
+                _kpi("Sobrecoste por precio", "balanza", "pagado de más frente al estándar",
+                     color="Color Sobrecoste por precio en banda"),
+                _kpi("Sobrecoste por precio %", "porcentaje", "sobre el precio estándar",
+                     titulo="Precio frente al estándar", color="Color Sobrecoste por precio en banda"),
+                _kpi("Entregas a tiempo %", "reloj", "recibidas en la fecha prevista", titulo="Entregas a tiempo"),
+                _kpi("Peso de los 3 mayores proveedores", "objetivo", "sobre el total comprado",
+                     titulo="Los 3 mayores")]),
+        area("compras_mes", xa, y1, wa, h1, "Compras de materia prima", "Por mes de recepción", mes,
+             {"Compras": AZUL_IAC}, unidades=MILLONES, decimales=1),
+        columnas_signo("precio_mes", xb, y1, wb, h1, "Sobrecoste por precio",
+                       "Por mes, en miles de euros. Rojo: se paga más que el estándar", mes,
+                       "Sobrecoste por precio", "Color Sobrecoste por precio"),
+        tabla("materiales", xc, y2, wc, h2, "Materiales", "Precio en euros por kilo",
+              [col("dim_material", "material", "Material")],
+              ["Compras", med("Precio estándar de compra", "Estándar"), med("Precio medio de compra", "Pagado"),
+               med("Sobrecoste por precio", "Sobrecoste (€)")],
+              orden=_orden("Sobrecoste por precio"), barras_en=["Compras"],
+              colores={"Sobrecoste por precio": "Color Sobrecoste por precio"}),
+        tabla("proveedores", xd, y2, wd, h2, "Proveedores", "Lo que cuestan y cómo cumplen",
+              [col("dim_proveedor", "proveedor", "Proveedor")],
+              ["Compras", med("Sobrecoste por precio", "Sobrecoste (€)"),
+               med("Entregas a tiempo %", "A tiempo"), med("Plazo de entrega", "Plazo (días)")],
+              orden=_orden("Sobrecoste por precio"), barras_en=["Compras"],
+              colores={"Sobrecoste por precio": "Color Sobrecoste por precio"}),
     ]
 
     # Calidad y reclamaciones
@@ -829,6 +868,7 @@ def paginas() -> list[tuple[str, str, list[dict]]]:
             ("conclusiones", "Conclusiones", conclusiones), ("comercial", "Comercial", comercial),
             ("prevision", "Previsión de demanda", prevision),
             ("finanzas", "Finanzas", finanzas), ("costes", "Costes y producción", costes),
+            ("compras", "Compras", compras),
             ("no_calidad", "Calidad y reclamaciones", no_calidad),
             ("calidad", "Calidad del dato", calidad),
             ("pagina1", "Control del modelo", control)]
@@ -883,6 +923,8 @@ def escribe_informe(informe: Path, anio_inicial: int) -> None:
     for nombre, svg in imagenes().items():
         (recursos / nombre).write_text(svg, encoding="utf-8", newline="\n")
 
+    # Visuales a los que no les afecta el filtro de año, porque comparan años.
+    sin_filtro = {"conclusiones": [("seg_anio", "materia_prima")]}
     pags = paginas()
     _escribe(definicion / "pages" / "pages.json", {
         "$schema": f"{ESQUEMA}/pagesMetadata/1.0.0/schema.json",
@@ -890,6 +932,8 @@ def escribe_informe(informe: Path, anio_inicial: int) -> None:
     for pid, nombre, visuales in pags:
         _escribe(definicion / "pages" / pid / "page.json", {
             "$schema": f"{ESQUEMA}/page/2.0.0/schema.json", "name": pid, "displayName": nombre,
-            "displayOption": "FitToPage", "height": 720, "width": 1280})
+            "displayOption": "FitToPage", "height": 720, "width": 1280,
+            **({"visualInteractions": [{"source": s, "target": t, "type": "NoFilter"} for s, t in sin_filtro[pid]]}
+               if pid in sin_filtro else {})})
         for v in visuales:
             _escribe(definicion / "pages" / pid / "visuals" / v["name"] / "visual.json", v)

@@ -24,12 +24,12 @@
                       "Entity": "dim_fecha"
                     }
                   },
-                  "Property": "mes_corto"
+                  "Property": "anio"
                 }
               },
-              "queryRef": "dim_fecha.mes_corto",
-              "nativeQueryRef": "mes_corto",
-              "displayName": "Mes"
+              "queryRef": "dim_fecha.anio",
+              "nativeQueryRef": "anio",
+              "displayName": "Año"
             }
           ]
         },
@@ -43,12 +43,12 @@
                       "Entity": "_Medidas"
                     }
                   },
-                  "Property": "Sobrecoste de materia prima"
+                  "Property": "Sobrecoste por consumo"
                 }
               },
-              "queryRef": "_Medidas.Sobrecoste de materia prima",
-              "nativeQueryRef": "Sobrecoste de materia prima",
-              "displayName": "Este año"
+              "queryRef": "_Medidas.Sobrecoste por consumo",
+              "nativeQueryRef": "Sobrecoste por consumo",
+              "displayName": "Consumo: gastar más kilos"
             },
             {
               "field": {
@@ -58,12 +58,12 @@
                       "Entity": "_Medidas"
                     }
                   },
-                  "Property": "Sobrecoste de materia prima año anterior"
+                  "Property": "Sobrecoste por precio"
                 }
               },
-              "queryRef": "_Medidas.Sobrecoste de materia prima año anterior",
-              "nativeQueryRef": "Sobrecoste de materia prima año anterior",
-              "displayName": "Año anterior"
+              "queryRef": "_Medidas.Sobrecoste por precio",
+              "nativeQueryRef": "Sobrecoste por precio",
+              "displayName": "Precio: pagar más por kilo"
             }
           ]
         }
@@ -95,6 +95,13 @@
               "expr": {
                 "Literal": {
                   "Value": "9D"
+                }
+              }
+            },
+            "axisType": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Categorical'"
                 }
               }
             }
@@ -217,7 +224,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#1F6FB2'"
+                      "Value": "'#4FB3E3'"
                     }
                   }
                 }
@@ -225,7 +232,7 @@
             }
           },
           "selector": {
-            "metadata": "_Medidas.Sobrecoste de materia prima"
+            "metadata": "_Medidas.Sobrecoste por consumo"
           }
         },
         {
@@ -243,7 +250,45 @@
             }
           },
           "selector": {
-            "metadata": "_Medidas.Sobrecoste de materia prima año anterior"
+            "metadata": "_Medidas.Sobrecoste por precio"
+          }
+        }
+      ],
+      "labels": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "9D"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#334155'"
+                    }
+                  }
+                }
+              }
+            },
+            "labelDisplayUnits": {
+              "expr": {
+                "Literal": {
+                  "Value": "1000D"
+                }
+              }
+            }
           }
         }
       ]
@@ -431,7 +476,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'1. Materia prima por encima del estándar'"
+                  "Value": "'1. Materia prima: ¿precio o consumo?'"
                 }
               }
             },
@@ -476,7 +521,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Miles de euros por mes'"
+                  "Value": "'Miles de euros por encima del estándar, por año'"
                 }
               }
             },
